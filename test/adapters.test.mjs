@@ -13,6 +13,25 @@ async function parse(id, payload, exitCode = 0) {
   if (id !== 'php2shell') await writeFile(join(artifactDir, id === 'codex-security' ? 'findings.json' : 'native.json'), JSON.stringify(payload));
   return getAdapter(id).parse({ artifactDir, target: '/repo', url: 'http://localhost:8080/', stdout: JSON.stringify(payload), stderr: '', exitCode });
 }
+async function processIsRunning(pid) {
+  try { process.kill(pid, 0); }
+  catch (error) { if (error.code === 'ESRCH') return false; throw error; }
+  if (process.platform !== 'linux') return true;
+  let stat;
+  try { stat = await readFile(`/proc/${pid}/stat`, 'utf8'); }
+  catch (error) { if (error.code === 'ENOENT') return false; throw error; }
+  // On Linux, kill(pid, 0) succeeds for zombies until init reaps them.
+  const state = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[0];
+  return state !== 'Z' && state !== 'X';
+}
+async function waitForProcessExit(pid, timeoutMs = 1000) {
+  const deadline = Date.now() + timeoutMs;
+  while (await processIsRunning(pid)) {
+    if (Date.now() >= deadline) return false;
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+  return true;
+}
 
 test('seven official integrations expose the public contract', () => {
   assert.deepEqual(adapters.map(a => a.id), ['osv', 'skillspector', 'codex-security', 'open-code-review', 'php2shell', 'cloudflare', 'anthropic']);
@@ -298,7 +317,7 @@ test('version probe escalates timeout and terminates a SIGTERM-resistant descend
     assert.equal(result.available, false);
     assert.match(result.reason, /timed out/i);
     assert.ok(Date.now() - started < 1800);
-    for (const pid of pids) assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' });
+    for (const pid of pids) assert.equal(await waitForProcessExit(pid), true, `process ${pid} is still running`);
   } finally {
     clearTimeout(deadline);
     if (!pids.length) { try { pids = JSON.parse(await readFile(pidFile, 'utf8')); } catch {} }
