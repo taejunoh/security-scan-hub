@@ -3,5 +3,6 @@
   "productName": "Security Scan Hub",
   "version": "0.2.11",
   "private": true,
+  "license": "Apache-2.0",
   "main": "main.cjs"
 }

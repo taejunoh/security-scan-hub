@@ -41,6 +41,8 @@ async function main() {
   };
   try {
     const metadata = JSON.parse(await readFile(join(root, 'package.json'), 'utf8'));
+    assert.equal(metadata.private, true);
+    assert.equal(metadata.license, 'Apache-2.0');
     summary.version = metadata.version;
     const packDirectory = join(temporary, 'pack'), unpacked = join(temporary, 'unpacked'), prefix = join(temporary, 'install');
     for (const directory of [packDirectory, unpacked, prefix]) await mkdir(directory, { mode: 0o700 });
@@ -59,7 +61,7 @@ async function main() {
     const payload = [];
     for (const file of packed.files) {
       assert.ok(!isAbsolute(file.path) && !file.path.split('/').includes('..'));
-      assert.ok(file.path === 'package.json' || file.path === 'README.md' || /^(bin|src|examples)\//.test(file.path), `Unexpected package payload: ${file.path}`);
+      assert.ok(['package.json', 'README.md', 'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md'].includes(file.path) || /^(bin|src|examples)\//.test(file.path), `Unexpected package payload: ${file.path}`);
       const [source, tar, install] = await Promise.all([root, extracted, installed].map(async directory => {
         const path = join(directory, file.path), info = await lstat(path);
         assert.ok(info.isFile() && !info.isSymbolicLink(), `Payload is not a regular file: ${path}`);
@@ -80,6 +82,9 @@ async function main() {
       return files.sort();
     }
     const expectedFiles = packed.files.map(file => file.path).sort();
+    for (const notice of ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md', 'src/agents/third-party/Cloudflare-MIT.txt', 'src/web/fonts/OFL.txt']) {
+      assert.ok(expectedFiles.includes(notice), `Missing package notice: ${notice}`);
+    }
     assert.deepEqual(await regularFiles(extracted), expectedFiles);
     assert.deepEqual(await regularFiles(installed), expectedFiles);
     await writeFile(join(output, 'payload-equality.json'), JSON.stringify(payload, null, 2) + '\n');

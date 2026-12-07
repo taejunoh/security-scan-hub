@@ -8,7 +8,9 @@
     "bin/",
     "src/",
     "examples/",
-    "README.md"
+    "README.md",
+    "NOTICE",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "engines": {
     "node": ">=22"
@@ -20,5 +22,5 @@
     "test": "node --test test/*.test.mjs",
     "doctor": "node bin/sec-hub.mjs doctor"
   },
-  "license": "UNLICENSED"
+  "license": "Apache-2.0"
 }

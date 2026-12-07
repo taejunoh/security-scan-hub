@@ -1,3 +1,4 @@
+// Portions adapt Cloudflare Security Audit Skill. See third-party/Cloudflare-MIT.txt.
 // Prompt text is extracted from the configured clean pinned source, never notes.
 import { join, dirname } from 'node:path';
 import {roleSandboxArgs,replaySandboxInvocationPolicy,SANDBOX_INVOCATION_POLICY_VERSION} from './codex-sandbox.mjs';

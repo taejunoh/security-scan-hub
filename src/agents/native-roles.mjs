@@ -1,3 +1,4 @@
+// Portions adapt Cloudflare Security Audit Skill. See third-party/Cloudflare-MIT.txt.
 // Host-authored role contracts. The caller keeps this directory outside every
 // model sandbox grant. These files carry instructions, never model output.
 import {constants} from 'node:fs';
