@@ -1,48 +1,18 @@
 # Getting started with Security Scan Hub Desktop
 
-This guide covers the **0.2.11 Mac and 0.2.11 Windows desktop prereleases**, which include a guided first
-scan and an example scan. The Mac packages are notarized; the portable Windows
-package is unsigned. [Read the platform validation record](FIRST-SCAN-VALIDATION.md).
+New desktop downloads for macOS and Windows are temporarily paused while we
+review third-party redistribution requirements. This covers GitHub Releases,
+Homebrew and new Microsoft Store acquisitions. Existing installations can
+still be used. The Apache-2.0 source and command-line workflow remain available.
 
-## 1. Download and open the app
+## 1. Open your installed app
 
-Download 0.2.11 for Mac or 0.2.11 for Windows. The Microsoft Store
-currently offers 0.2.5. The 0.2.7 update is in Microsoft certification
-and is not yet published.
-[Mac 0.2.11 release](https://github.com/taejunoh/security-scan-hub/releases/tag/desktop-v0.2.11) · [Windows 0.2.11 release](https://github.com/taejunoh/security-scan-hub/releases/tag/desktop-v0.2.11)
+- **macOS.** Open **Security Scan Hub** in Applications or wherever you saved it.
+- **Windows.** Open **Security Scan Hub** from the Start menu. For an existing
+  portable copy, open **Sec Hub.exe** in its extracted folder.
 
-- **Mac with Apple silicon (M-series).**
-  In Finder, double-click the downloaded ZIP. Then double-click **Security Scan Hub.app**
-  (Finder may display it as **Security Scan Hub**). [Download Mac 0.2.11 for Apple silicon](https://github.com/taejunoh/security-scan-hub/releases/download/desktop-v0.2.11/sec-hub-desktop-0.2.11-darwin-arm64-notarized-prerelease.zip)
-- **Intel Mac (x64).** In Finder, double-click the downloaded ZIP to extract
-  it, then double-click **Security Scan Hub.app**. The Intel package bundles OSV Scanner,
-  so the first scan runs in the app without Terminal. The exact notarized ZIP
-  passed packaged smoke on a hosted Intel Mac; this is not a physical user Mac
-  test. [Download Mac 0.2.11 for Intel](https://github.com/taejunoh/security-scan-hub/releases/download/desktop-v0.2.11/sec-hub-desktop-0.2.11-darwin-x64-notarized-prerelease.zip)
-- **Windows x64 (Intel or AMD).** Download and extract the unsigned portable
-  package, then open **Sec Hub.exe** in the extracted folder. Keep the files
-  together. [Download `sec-hub-desktop-0.2.11-win32-x64-prerelease.zip`](https://github.com/taejunoh/security-scan-hub/releases/download/desktop-v0.2.11/sec-hub-desktop-0.2.11-win32-x64-prerelease.zip)
-  Windows may show an unknown publisher warning because the ZIP is unsigned.
-  The Store currently offers version 0.2.5.
-
-The app window is titled **Security Scan Hub**.
-
-If you already use Homebrew on a Mac, you can instead run
-`brew install --cask taejunoh/tap/security-scan-hub` in Terminal. Homebrew
-selects the package for your Mac; open **Security Scan Hub** from Applications
-after installation.
-
-The Intel package requires macOS 13 or later. You can also scan from Terminal and
-view the report in a browser. [Intel Mac Terminal fallback](#intel-mac-scan-from-terminal)
-
-The Windows ZIP requires an x64 PC. If you download it from the release page,
-look under **Assets** for the ZIP linked above. The **Source code** archives do
-not contain the ready-to-run app.
-
-The app includes its runtime and OSV Scanner. You can run your first OSV scan
-as soon as you open the app.
-
-To verify a download, use the checksums for [Mac 0.2.11](https://github.com/taejunoh/security-scan-hub/releases/download/desktop-v0.2.11/sec-hub-desktop-0.2.11-SHA256SUMS.txt) or [Windows 0.2.11](https://github.com/taejunoh/security-scan-hub/releases/download/desktop-v0.2.11/sec-hub-desktop-0.2.11-SHA256SUMS.txt).
+If you are starting without an installed copy, see the [CLI setup](REFERENCE.md)
+or the [desktop development instructions](../desktop/README.md#build-and-package-checks).
 
 ## 2. Run your first scan
 

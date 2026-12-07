@@ -1,8 +1,7 @@
 # Your first scan — 0.2.6
 
-This guide describes the 0.2.6 desktop prerelease. The current Microsoft Store
-version has the older first screen. See the [installation guide](GETTING-STARTED.md)
-for downloads and current Store availability.
+This historical guide describes the 0.2.6 desktop prerelease.
+See the [getting started guide](GETTING-STARTED.md) for current availability.
 
 ![First-use choices in the 0.2.6 desktop app](images/onboarding-welcome-en.png)
 

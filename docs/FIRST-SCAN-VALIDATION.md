@@ -1,9 +1,8 @@
 # First-scan onboarding validation — 2026-11-11
 
-Security Scan Hub Desktop **0.2.6** is published as a GitHub prerelease.
-The Microsoft Store currently lists 0.2.4; its 0.2.5 update is in publishing.
-A Microsoft Store submission for 0.2.6 is not confirmed.
-[Download the 0.2.6 release assets](https://github.com/taejunoh/security-scan-hub/releases/tag/desktop-v0.2.6).
+This record describes the 0.2.6 prerelease as tested on November 11, 2026.
+New desktop downloads are temporarily paused. See the [getting started
+guide](GETTING-STARTED.md) for current availability.
 
 ## Behavior verified
 
@@ -99,10 +98,10 @@ checks do not establish behavior on a physical Windows PC.
 
 | Target | Release ZIP | ZIP SHA-256 |
 | --- | --- | --- |
-| darwin-arm64 | [sec-hub-desktop-0.2.6-darwin-arm64-notarized-prerelease.zip](https://github.com/taejunoh/security-scan-hub/releases/download/desktop-v0.2.6/sec-hub-desktop-0.2.6-darwin-arm64-notarized-prerelease.zip) | `aa4dc684996d8fad59051bf253159a1a20800d20e01177eb1c6672a14ea87c19` |
-| darwin-x64 | [sec-hub-desktop-0.2.6-darwin-x64-notarized-prerelease.zip](https://github.com/taejunoh/security-scan-hub/releases/download/desktop-v0.2.6/sec-hub-desktop-0.2.6-darwin-x64-notarized-prerelease.zip) | `0f847592a0b77bcb5be53c0a09c4ce1d0e55c2e3161746b43112969ff5079091` |
+| darwin-arm64 | `sec-hub-desktop-0.2.6-darwin-arm64-notarized-prerelease.zip` | `aa4dc684996d8fad59051bf253159a1a20800d20e01177eb1c6672a14ea87c19` |
+| darwin-x64 | `sec-hub-desktop-0.2.6-darwin-x64-notarized-prerelease.zip` | `0f847592a0b77bcb5be53c0a09c4ce1d0e55c2e3161746b43112969ff5079091` |
 
-[Windows x64 portable ZIP](https://github.com/taejunoh/security-scan-hub/releases/download/desktop-v0.2.6/sec-hub-desktop-0.2.6-win32-x64-prerelease.zip) · [SHA-256 checksums](https://github.com/taejunoh/security-scan-hub/releases/download/desktop-v0.2.6/sec-hub-desktop-0.2.6-SHA256SUMS.txt)
+The Windows x64 portable ZIP and companion checksums are retained in the release archive.
 
 An uncoached first-time nondeveloper usability test remains separate from this
 automated and native walkthrough. The hosted Intel smoke does not substitute

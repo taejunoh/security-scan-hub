@@ -26,40 +26,16 @@ some require sign-in. AI scans are opt-in and may send code or context to their
 providers. Windows supports up to five integrations: the Cloudflare and
 Anthropic workflows are disabled. See [tool setup](desktop/README.md#run-a-multi-tool-scan).
 
-## Install
+## Install and run
 
-### macOS
+New desktop downloads for macOS and Windows are temporarily paused while we
+review third-party redistribution requirements. This covers GitHub Releases,
+Homebrew and new Microsoft Store acquisitions. Existing installations can
+still be used. The Apache-2.0 source and command-line workflow remain available.
 
-Download the signed and notarized 0.2.11 prerelease for your Mac,
-extract the ZIP, and open **Security Scan Hub.app**:
-
-- [Mac with Apple silicon (M-series chip)](https://github.com/taejunoh/security-scan-hub/releases/download/desktop-v0.2.11/sec-hub-desktop-0.2.11-darwin-arm64-notarized-prerelease.zip)
-- [Mac with Intel chip](https://github.com/taejunoh/security-scan-hub/releases/download/desktop-v0.2.11/sec-hub-desktop-0.2.11-darwin-x64-notarized-prerelease.zip) — requires macOS 13 or later
-
-Not sure which Mac you have? Open the Apple menu () and choose **About This
-Mac**. Look for an Apple M-series chip or an Intel processor.
-
-If you use [Homebrew](https://brew.sh/), you can install either Mac version
-from Terminal instead:
-
-```sh
-brew install --cask taejunoh/tap/security-scan-hub
-```
-
-To update later, run `brew upgrade --cask security-scan-hub`.
-
-### Windows
-
-[Install from Microsoft Store](https://apps.microsoft.com/detail/9NQQRS8WX1T7)
-or [download the 0.2.11 portable prerelease](https://github.com/taejunoh/security-scan-hub/releases/download/desktop-v0.2.11/sec-hub-desktop-0.2.11-win32-x64-prerelease.zip).
-The Microsoft Store release is 0.2.11.
-For the portable version, extract the ZIP and open **Sec Hub.exe**; keep the
-files together. It is unsigned, so Windows may show an unknown publisher warning.
-The Store and portable releases are versioned separately.
-
-[Full installation guide](docs/GETTING-STARTED.md) ·
-[Mac release and checksums](https://github.com/taejunoh/security-scan-hub/releases/tag/desktop-v0.2.11) ·
-[Windows release and checksums](https://github.com/taejunoh/security-scan-hub/releases/tag/desktop-v0.2.11)
+- [Use an existing desktop installation](docs/GETTING-STARTED.md)
+- [Run the CLI from source](docs/REFERENCE.md)
+- [Develop the desktop app locally](desktop/README.md#build-and-package-checks)
 
 ## Run your first scan
 
