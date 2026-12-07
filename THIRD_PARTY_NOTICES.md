@@ -1,11 +1,12 @@
 # Third-party notices and licensing scope
 
 Copyright 2026 Taejun Oh. Apache-2.0 applies to original Security Scan Hub
-software and documentation that Taejun Oh has the authority to license.
-Third-party material retains its own terms. Product names, logos, trademarks,
-and standalone product branding are outside the Apache-2.0 grant. Screenshots,
-fixtures and generated artifacts retain any rights limitations of the material
-they contain.
+software, documentation, and original product artwork that Taejun Oh has the
+authority to license, including the original app icon artwork and its exported
+variants in `desktop/branding/`. Third-party material retains its own terms.
+Apache-2.0 grants no trademark rights in the product name, logos, or other
+marks except as provided by section 6. Screenshots, fixtures and generated
+artifacts retain any rights limitations of the material they contain.
 
 | Material in this source tree | Terms and attribution |
 | --- | --- |

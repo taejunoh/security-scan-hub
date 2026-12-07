@@ -117,7 +117,7 @@ or unsupported data is reported as partial or unavailable.
 
 ## License
 
-The original Security Scan Hub software and documentation are licensed under
-[Apache-2.0](LICENSE). Copyright 2026 Taejun Oh. Third-party components and
-product branding have separate terms. See [third-party notices](THIRD_PARTY_NOTICES.md)
+The original Security Scan Hub software, documentation, and artwork are licensed
+under [Apache-2.0](LICENSE). Copyright 2026 Taejun Oh. Third-party components
+retain their own licenses. Trademark rights are governed by section 6. See [third-party notices](THIRD_PARTY_NOTICES.md)
 and the [contribution guide](CONTRIBUTING.md).
