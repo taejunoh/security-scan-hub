@@ -19,7 +19,7 @@
     "sec-hub": "bin/sec-hub.mjs"
   },
   "scripts": {
-    "test": "node --test test/*.test.mjs",
+    "test": "node scripts/ci.mjs",
     "doctor": "node bin/sec-hub.mjs doctor"
   },
   "license": "Apache-2.0"

@@ -338,3 +338,32 @@ test('the macOS output transaction rejects a parent alias into source', { skip: 
     assert.fail('Must not stage outputs inside source');
   }), /outside the source repository/i);
 });
+
+test('packaged notice verification rejects missing and altered final files', async t => {
+  const dir = await fixture(t);
+  const root = path.join(dir, 'repo');
+  const resources = path.join(dir, 'resources');
+  const electronLicenses = path.join(dir, 'electron');
+  for (const name of ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md']) {
+    await file(root, name);
+    await file(resources, `licenses/security-scan-hub/${name}`, name);
+  }
+  for (const name of ['src/web/fonts/OFL.txt', 'src/agents/third-party/Cloudflare-MIT.txt']) {
+    await file(root, name);
+    await file(resources, `core/${name}`, name);
+  }
+  for (const name of ['LICENSE', 'LICENSES.chromium.html']) {
+    await file(electronLicenses, name);
+    await file(resources, `licenses/electron/${name}`, name);
+  }
+  await file(resources, 'tools/osv/LICENSE', 'osv');
+  const license = { filename: 'LICENSE', size: 3, sha256: createHash('sha256').update('osv').digest('hex') };
+  await file(root, 'desktop/app/osv-lock.json', JSON.stringify({ license }));
+  const options = { root, resources, electronLicenses };
+
+  await build.verifyPackagedNotices(options);
+  await file(resources, 'licenses/electron/LICENSES.chromium.html', 'different credits');
+  await assert.rejects(build.verifyPackagedNotices(options), /Packaged Electron notice differs/);
+  await rm(path.join(resources, 'licenses/security-scan-hub/NOTICE'));
+  await assert.rejects(build.verifyPackagedNotices(options), /ENOENT/);
+});

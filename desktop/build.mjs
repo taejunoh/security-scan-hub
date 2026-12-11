@@ -184,7 +184,34 @@ export async function setMacBundleDate(application, date = new Date()) {
 function canBuildIntelOnAppleSilicon(target, allowMacCrossArch) {
   return allowMacCrossArch === true && hostTarget === 'darwin-arm64' && target === 'darwin-x64';
 }
-export async function packAndVerify({ application, archive, target, expectedFiles, developerId, notarized = false, allowMacCrossArch = false }) {
+const projectNotices = ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md'];
+
+export async function verifyPackagedNotices({ resources, root = repository, electronLicenses }) {
+  const osv = JSON.parse(await readFile(path.join(root, 'desktop/app/osv-lock.json'), 'utf8'));
+  const references = [
+    ...projectNotices.map(name => [`licenses/security-scan-hub/${name}`, name]),
+    ['core/src/web/fonts/OFL.txt', 'src/web/fonts/OFL.txt'],
+    ['core/src/agents/third-party/Cloudflare-MIT.txt', 'src/agents/third-party/Cloudflare-MIT.txt'],
+  ];
+  for (const [destination, source] of references) {
+    const filename = path.join(resources, destination);
+    const reference = path.join(root, source);
+    await regularFile(filename);
+    if (await hashFile(filename) !== await hashFile(reference)) throw new Error(`Packaged notice differs: ${destination}`);
+  }
+  const osvNotice = path.join(resources, 'tools/osv', osv.license.filename);
+  await regularFile(osvNotice);
+  await verifyArchive(osvNotice, osv.license);
+  for (const name of licenseFiles) {
+    const filename = path.join(resources, 'licenses/electron', name);
+    await regularFile(filename);
+    if (electronLicenses && await hashFile(filename) !== await hashFile(path.join(electronLicenses, name))) {
+      throw new Error(`Packaged Electron notice differs: ${name}`);
+    }
+  }
+}
+
+export async function packAndVerify({ application, archive, target, expectedFiles, developerId, notarized = false, allowMacCrossArch = false, electronLicenses }) {
   if (hostTarget !== target && !canBuildIntelOnAppleSilicon(target, allowMacCrossArch)) throw new Error('Verify archives on the native target');
   if (macArchitectures.has(target)) await packMac(application, archive);
   else await run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `Compress-Archive -LiteralPath ${psLiteral(application)} -DestinationPath ${psLiteral(archive)} -CompressionLevel Optimal`]);
@@ -198,6 +225,7 @@ export async function packAndVerify({ application, archive, target, expectedFile
     }
     const files = await inventory(layout.application);
     if (json(files) !== json(expectedFiles)) throw new Error('Extracted archive inventory differs from the final signed file inventory');
+    if (electronLicenses) await verifyPackagedNotices({ resources: layout.resources, electronLicenses });
     // This is verification only: never strip metadata or re-sign extracted bytes.
     let signatureLog = '';
     if (macArchitectures.has(target)) {
@@ -505,6 +533,13 @@ async function buildPackage({ target, out, cache, allowDirty, macSignIdentity, n
       await mkdir(path.dirname(destination), { recursive: true }); await copyFile(path.join(extracted, name), destination);
       licenses.push({ path: slash(path.relative(layout.application, destination)), size: (await stat(destination)).size, sha256: await hashFile(destination) });
     }
+    for (const name of projectNotices) {
+      const destination = path.join(layout.resources, 'licenses/security-scan-hub', name);
+      await mkdir(path.dirname(destination), { recursive: true });
+      await copyFile(path.join(repository, name), destination);
+      licenses.push({ path: slash(path.relative(layout.application, destination)), size: (await stat(destination)).size, sha256: await hashFile(destination) });
+    }
+    await verifyPackagedNotices({ resources: layout.resources, electronLicenses: extracted });
     const label = allowDirty ? 'development' : 'prerelease';
     const signing = macArchitectures.has(target)
       ? { kind: 'ad-hoc', identity: '-', applePublisherSigned: false, notarized: false, removedBuildMetadata: ['com.apple.FinderInfo'] }
@@ -557,7 +592,7 @@ async function buildPackage({ target, out, cache, allowDirty, macSignIdentity, n
     const basename = `sec-hub-desktop-${appMetadata.version}-${target}-${developerId ? (notarization ? 'notarized-' : 'developer-id-') : ''}${label}`;
     const archive = path.join(out, `${basename}.zip`);
     const stagingArchive = macArchitectures.has(target) ? path.join(stage, path.basename(archive)) : archive;
-    roundtrip = await packAndVerify({ application: layout.application, archive: stagingArchive, target, expectedFiles: files, developerId, notarized: Boolean(notarization), allowMacCrossArch });
+    roundtrip = await packAndVerify({ application: layout.application, archive: stagingArchive, target, expectedFiles: files, developerId, notarized: Boolean(notarization), allowMacCrossArch, electronLicenses: extracted });
     const archiveMetadata = { filename: path.basename(archive), size: (await stat(stagingArchive)).size, sha256: await hashFile(stagingArchive) };
     await writeFile(path.join(out, 'archive-verification.json'), json(roundtrip.verification));
     if (macArchitectures.has(target)) await writeFile(path.join(out, 'archive-codesign-verification.log'), roundtrip.signatureLog);

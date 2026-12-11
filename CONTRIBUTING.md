@@ -4,6 +4,14 @@ For changes that affect scanner behavior, reports, packaging, or security
 boundaries, describe the expected behavior and include relevant regression
 coverage.
 
+## Tests
+
+Run `npm test` from the repository root. On macOS and Linux, this uses the same
+runner as CI and fetches and verifies the pinned Cloudflare fixture before the
+suite starts. The Windows subset requires the native Windows helper prepared by
+the Windows CI build. Set `CI_ARTIFACT_DIR` to an absolute directory to retain
+test logs and the summary.
+
 ## License and third-party material
 
 Unless you explicitly state otherwise, contributions intentionally submitted

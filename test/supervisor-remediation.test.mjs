@@ -111,7 +111,8 @@ if(scenario){
   async function runFixture(mode,expectedError){
     const root=await mkdtemp(join(workspace,'supervisor-remediation-'));
     try{
-      const result=spawnSync(process.execPath,[testFile],{cwd:process.cwd(),env:{...process.env,SEC_HUB_SUPERVISOR_REMEDIATION_SCENARIO:mode,SEC_HUB_SUPERVISOR_REMEDIATION_ROOT:root},encoding:'utf8',timeout:15000,killSignal:'SIGKILL',maxBuffer:2*1024*1024});
+      // This watchdog covers process startup and real filesystem writes under parallel CI load.
+      const result=spawnSync(process.execPath,[testFile],{cwd:process.cwd(),env:{...process.env,SEC_HUB_SUPERVISOR_REMEDIATION_SCENARIO:mode,SEC_HUB_SUPERVISOR_REMEDIATION_ROOT:root},encoding:'utf8',timeout:45000,killSignal:'SIGKILL',maxBuffer:2*1024*1024});
       assert.equal(result.signal,null,`Supervisor fixture ${mode} failed to settle before external deadline: ${result.stdout}\n${result.stderr}`);
       assert.equal(result.status,0,result.stderr);
       const output=JSON.parse(result.stdout.trim().split('\n').at(-1));

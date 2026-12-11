@@ -105,11 +105,11 @@ async function main() {
   if (!['full', 'windows'].includes(mode)) throw new Error('Usage: node scripts/ci.mjs [full|windows]');
   if (process.platform === 'win32' && mode !== 'windows') throw new Error('Windows supports only the portable CI subset');
   const destination = process.env.CI_ARTIFACT_DIR;
-  if (!destination || !isAbsolute(destination)) throw new Error('CI_ARTIFACT_DIR must be an absolute evidence directory');
-  const outputDirectory = resolve(destination);
-  await mkdir(outputDirectory, { recursive: true, mode: 0o700 });
+  if (destination !== undefined && !isAbsolute(destination)) throw new Error('CI_ARTIFACT_DIR must be an absolute evidence directory');
   const privateTemp = await realpath(await mkdtemp(join(tmpdir(), 'sec-hub-ci-')));
   try {
+    const outputDirectory = destination ?? join(privateTemp, 'evidence');
+    await mkdir(outputDirectory, { recursive: true, mode: 0o700 });
     const cloudflareRoot = mode === 'full' ? await prepareCloudflareSource(privateTemp, outputDirectory) : undefined;
     const available = (await readdir(join(root, 'test'))).filter(name => name.endsWith('.test.mjs')).sort();
     const selected = mode === 'windows' ? portableFiles : available;

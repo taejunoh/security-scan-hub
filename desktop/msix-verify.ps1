@@ -34,6 +34,8 @@ if ($identity.schemaVersion -ne 1 -or
     $identity.identity.name -cne $ExpectedName -or
     $identity.identity.publisher -cne $ExpectedPublisher -or
     $identity.identity.publisherDisplayName -cne $ExpectedPublisherDisplayName -or
+    $identity.archiveVerification.status -cne 'passed' -or
+    $identity.archiveVerification.unpackedPayloadFiles -lt 1 -or
     $identity.payloadSha256 -notmatch '^[0-9a-f]{64}$' -or
     $identity.signing.status -cne 'unsigned-store-submission' -or
     $identity.package.filename -cne [System.IO.Path]::GetFileName($msix)) {
@@ -41,8 +43,8 @@ if ($identity.schemaVersion -ne 1 -or
 }
 
 $packageHash = (Get-FileHash -LiteralPath $msix -Algorithm SHA256).Hash.ToLowerInvariant()
-if ($packageHash -cne $identity.package.sha256) {
-  throw 'The MSIX package digest does not match its build metadata'
+if ($packageHash -cne $identity.package.sha256 -or (Get-Item -LiteralPath $msix).Length -ne $identity.package.size) {
+  throw 'The MSIX package digest or size does not match its build metadata'
 }
 
 $certSubject = $ExpectedPublisher
@@ -70,8 +72,11 @@ try {
 
   Add-AppxPackage -Path $msix -ErrorAction Stop
   $installedPackage = Get-AppxPackage -Name $ExpectedName -ErrorAction Stop | Select-Object -First 1
-  if (-not $installedPackage -or $installedPackage.Publisher -cne $ExpectedPublisher) {
-    throw 'Windows did not register the expected package identity and publisher'
+  if (-not $installedPackage -or $installedPackage.Name -cne $ExpectedName -or
+      $installedPackage.Publisher -cne $ExpectedPublisher -or
+      [string]$installedPackage.Version -cne $identity.identity.version -or
+      [string]$installedPackage.Architecture -ine 'x64') {
+    throw 'Windows did not register the expected package identity, publisher, version and architecture'
   }
 
   $startApp = $null
@@ -157,7 +162,10 @@ try {
     package = $identity.package.filename
     packageSha256 = $packageHash
     identity = $identity.identity
+    archiveVerification = $identity.archiveVerification
     installedPackageFullName = $installedPackage.PackageFullName
+    installedVersion = [string]$installedPackage.Version
+    installedArchitecture = [string]$installedPackage.Architecture
     startMenuAppId = $startApp.AppID
     executable = $executable
     smokeEvidence = $smokeFile

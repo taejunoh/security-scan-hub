@@ -4,6 +4,7 @@ import { copyFile, cp, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, s
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { verifyPackagedNotices } from '../build.mjs';
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const logoNames = ['Square44x44Logo.png', 'StoreLogo.png', 'Square150x150Logo.png'];
@@ -146,7 +147,16 @@ export async function buildMsix({ source, out, identityName, publisher, publishe
     const stagedSource = stagedInventory.filter(file => !file.path.startsWith('Assets/') && file.path !== 'AppxManifest.xml');
     const stagedHash = createHash('sha256').update(`${JSON.stringify(stagedSource)}\n`).digest('hex');
     if (stagedHash !== payloadSha256) throw new Error('MSIX staged payload differs from the verified application source');
-    await runMakeAppx(makeAppx ?? await findMakeAppx(), ['pack', '/d', payload, '/p', destination]);
+    const packer = makeAppx ?? await findMakeAppx();
+    await runMakeAppx(packer, ['pack', '/d', payload, '/p', destination]);
+    const unpacked = path.join(scratch, 'unpacked');
+    await runMakeAppx(packer, ['unpack', '/p', destination, '/d', unpacked]);
+    const packageMetadata = new Set(['AppxBlockMap.xml', '[Content_Types].xml']);
+    const unpackedPayload = (await sourceInventory(unpacked)).filter(file => !packageMetadata.has(file.path));
+    if (JSON.stringify(unpackedPayload) !== JSON.stringify(stagedInventory)) {
+      throw new Error('Extracted MSIX payload differs from the staged application and manifest');
+    }
+    await verifyPackagedNotices({ resources: path.join(unpacked, 'resources') });
     const packageInfo = await stat(destination);
     const metadata = {
       schemaVersion: 1,
@@ -154,6 +164,7 @@ export async function buildMsix({ source, out, identityName, publisher, publishe
       application: { version: appVersion, executable: 'Sec Hub.exe' },
       payloadSha256,
       package: { filename, sha256: await hashFile(destination), size: packageInfo.size },
+      archiveVerification: { status: 'passed', unpackedPayloadFiles: unpackedPayload.length },
       signing: { status: 'unsigned-store-submission' },
     };
     await writeFile(metadataPath, `${JSON.stringify(metadata, null, 2)}\n`, { flag: 'wx' });

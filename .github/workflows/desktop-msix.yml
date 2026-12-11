@@ -47,6 +47,15 @@ jobs:
           node-version: '24'
           architecture: x64
           package-manager-cache: false
+      - name: Enforce the Store candidate hold
+        if: ${{ inputs.store_identity_name != '' || inputs.store_publisher != '' || inputs.store_publisher_display_name != '' || inputs.store_display_name != '' }}
+        shell: pwsh
+        env:
+          STORE_SUBMISSIONS: ${{ vars.DESKTOP_STORE_SUBMISSIONS }}
+        run: |
+          if ($env:STORE_SUBMISSIONS -cne 'enabled') {
+            throw 'Store candidate output is disabled during the desktop distribution hold'
+          }
       - name: Prepare isolated output and verify native Windows x64
         shell: pwsh
         run: |
