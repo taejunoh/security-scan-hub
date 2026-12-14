@@ -20,10 +20,10 @@ On the welcome screen, choose **Try an example** and then **Start
 example scan** to explore a report without your own source code. The example
 uses the bundled OSV Scanner, does not run example code, and is marked as an
 example rather than a scan of your project. Package names and versions are sent
-to OSV lookup services. For your project, choose **Scan my app**, select
-**Choose folder**, review the package-file guidance, and select **Start basic
-scan**. Extract a source ZIP first and choose its project folder, not the
-archive itself. The report opens when the scan finishes.
+to OSV lookup services. For your project, select **Choose folder** on **Home**.
+If your version shows **Scan my app**, select it first. Review the package-file
+guidance and select **Start basic scan**. If you have a ZIP file, extract it
+first and choose the project folder. The report opens when the scan finishes.
 
 Earlier Microsoft Store versions have the earlier scan screen. In it,
 open **Project security scan**, choose a project folder, keep **OSV Scanner**

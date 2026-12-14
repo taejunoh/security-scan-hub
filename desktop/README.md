@@ -10,16 +10,17 @@ Start menu. For an existing portable Windows copy, open **Sec Hub.exe** in its
 extracted folder. [Desktop walkthrough](../docs/GETTING-STARTED.md)
 
 The scanner build bundles a pinned OSV Scanner. Select **Try an example** to
-run a real example scan, or select **Scan my app**, choose your source-code
-folder, and click **Start basic scan**. The saved report opens automatically
-in the **Security Inbox**.
+run a real example scan. In the current source build, select **Choose folder**
+on **Home**, choose your source folder and click **Start basic scan**.
+Earlier builds show **Scan my app** first. The report opens automatically.
 OSV may send package names and versions to Google's advisory and package
 metadata services. A completed scan covers the supported dependency files
 that OSV checked.
 
 ## Run a multi-tool scan
 
-1. Choose **Scan my app**, select the project folder, and open **Advanced tools and settings**.
+1. Select **Choose folder** on **Home** (or **Scan my app** in older builds),
+   select the project folder and open **Advanced tools and settings**.
 2. Open the setup instructions for the tools you want. Install them and sign
    in through their upstream tools where required. Those one-time steps may
    use a terminal.
@@ -32,7 +33,7 @@ that OSV checked.
    Node.js 22 or newer executable in the app if prompted.
 4. Click **Select all ready tools** or choose individual tools. Provide the
    HTTP(S) URL for PHP2Shell and approve AI use if selected. Click **Start scan**.
-   The **Security inbox** opens the combined report when it is ready. Check
+   The combined report opens automatically. Check
    tool coverage for skipped or failed tools.
 
 | Integration | Setup and sign-in |
