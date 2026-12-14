@@ -110,6 +110,10 @@ const validJob = (job) => record(job)
   && record(job.progress) && Number.isSafeInteger(job.progress.completedCount) && job.progress.completedCount >= 0
   && Number.isSafeInteger(job.progress.totalCount) && job.progress.totalCount >= 0
   && Array.isArray(job.progress.tools) && job.progress.tools.every((tool) => record(tool) && typeof tool.id === 'string' && typeof tool.status === 'string');
+const validToolList = tools => Array.isArray(tools) && tools.every((tool) => record(tool) && typeof tool.id === 'string'
+    && Object.hasOwn(installationLabels, tool.installation) && Object.hasOwn(authenticationLabels, tool.authentication)
+    && typeof tool.selectable === 'boolean' && typeof tool.ai === 'boolean'
+    && (tool.setupActions === undefined || (strings(tool.setupActions) && tool.setupActions.every((action) => Object.hasOwn(setupLabels, action)))));
 const validDesktopState = (state) => record(state)
   && (state.folderLabel === null || (typeof state.folderLabel === 'string' && state.folderLabel.length > 0))
   && (state.projectKind == null || ['folder', 'demo'].includes(state.projectKind))
@@ -119,10 +123,7 @@ const validDesktopState = (state) => record(state)
   && (state.configLabel == null || typeof state.configLabel === 'string')
   && Number.isSafeInteger(state.generation) && state.generation >= 0
   && (state.job === null || validJob(state.job))
-  && Array.isArray(state.tools) && state.tools.every((tool) => record(tool) && typeof tool.id === 'string'
-    && Object.hasOwn(installationLabels, tool.installation) && Object.hasOwn(authenticationLabels, tool.authentication)
-    && typeof tool.selectable === 'boolean' && typeof tool.ai === 'boolean'
-    && (tool.setupActions === undefined || (strings(tool.setupActions) && tool.setupActions.every((action) => Object.hasOwn(setupLabels, action)))));
+  && validToolList(state.tools) && (state.inventory === undefined || validToolList(state.inventory));
 function validResponse(path, payload) {
   if (!record(payload)) return false;
   if (path === '') return payload.enabled === true && /^[a-f0-9]{64}$/.test(payload.csrfToken ?? '')
@@ -139,6 +140,7 @@ function validResponse(path, payload) {
 export function initializeExecutionView({ document, window, getLocale, applyCatalog, onModeChange }) {
   const $ = (id) => document.getElementById(id);
   const t = (key, values) => translate(getLocale(), key, values);
+  const copy = (ko, en) => getLocale() === 'en' ? en : ko;
   const desktop = desktopMethods.every((name) => typeof window.secHubDesktop?.[name] === 'function') ? window.secHubDesktop : null;
   let storage;
   try { storage = window.sessionStorage; } catch {}
@@ -168,7 +170,9 @@ export function initializeExecutionView({ document, window, getLocale, applyCata
   let configLabel = null;
   let nodeConfigured = false;
   let initialDesktopLoad;
+  let hasHistory = false;
   let readiness = [];
+  let inventory = [];
   let readinessSignature = '';
   const readinessNodes = new Map();
   const phaseKeys = { preparing: '검사 준비', checking: '도구 확인', scanning: '도구 검사', reporting: '보고서 저장', ready: '결과 준비됨' };
@@ -271,10 +275,16 @@ export function initializeExecutionView({ document, window, getLocale, applyCata
     const demo = projectKind === 'demo';
     const canChoose = enabled && !busy;
     const basicReady = readiness.some((tool) => tool.id === 'osv' && readyTool(tool));
+    const badge = $('desktop-ready-badge');
+    if (badge) {
+      badge.dataset.ready = String(enabled && basicReady);
+      badge.textContent = enabled && basicReady ? copy('기본 검사 준비됨', 'Basic scan ready') : copy('설정 확인 필요', 'Check setup');
+    }
     for (const [name, [id]] of Object.entries(desktopSteps)) $(id).hidden = step !== name;
     $('desktop-own-route').disabled = busy;
     $('desktop-guide-back').disabled = busy;
     $('desktop-guide-choose').disabled = !canChoose;
+    if ($('desktop-pick-now')) $('desktop-pick-now').disabled = !canChoose;
     $('desktop-example-route').disabled = !canChoose || typeof desktop.chooseDemo !== 'function';
     $('desktop-review-back').disabled = busy;
     $('desktop-demo-note').hidden = !demo;
@@ -304,6 +314,153 @@ export function initializeExecutionView({ document, window, getLocale, applyCata
     $('desktop-advanced-recheck').disabled = $('desktop-recheck').disabled;
   }
 
+  function setupButton(tool, action) {
+    const button = make('button', 'quiet-button', t(setupLabels[action]));
+    button.type = 'button';
+    button.addEventListener('click', async () => {
+      if (button.disabled) return;
+      pending = true; message = ''; draw();
+      try { await nativeRequest('openSetup', [tool.id, action], (value) => value?.ok === true); }
+      catch (error) { message = errorMessage(error, '안내를 열지 못했습니다. 다시 시도하세요.'); }
+      finally { pending = false; draw(); }
+    });
+    return button;
+  }
+
+  function initializeToolsPage(page) {
+    const header = make('div', 'tools-page-header');
+    const title = make('h1');
+    title.id = 'tools-page-title';
+    title.tabIndex = -1;
+    const actionButton = (method, className) => {
+      const button = make('button', className);
+      button.type = 'button';
+      button.hidden = typeof desktop[method] !== 'function';
+      button.addEventListener('click', () => {
+        if (!button.disabled && !button.hidden) return loadDesktopState(method);
+      });
+      return button;
+    };
+    const recheck = actionButton('getState', 'tools-recheck quiet-button');
+    header.append(title, recheck);
+    const summary = make('p', 'tools-page-summary');
+    const status = make('p', 'tools-page-status');
+    status.role = 'status';
+    const table = make('table', 'tools-table');
+    const footer = make('div', 'tools-page-footer');
+    const config = actionButton('chooseConfig', 'tools-file');
+    const node = actionButton('chooseNode', 'tools-file');
+    const note = make('span', 'tools-page-note');
+    const warning = make('p', 'tools-page-note');
+    const chosen = make('p', 'tools-page-note');
+    footer.append(config, node, note);
+    page.append(header, summary, status, table, footer, warning, chosen);
+
+    let tableSignature;
+    const setupButtons = [];
+    const expandedGuides = new Set();
+    function drawTable() {
+      const head = make('thead');
+      const headers = make('tr');
+      for (const label of [copy('도구 및 검사 대상', 'Tool and scope'), copy('설치 상태', 'Installation'), copy('로그인', 'Sign-in'), copy('설정', 'Setup')]) {
+        const th = make('th', '', label);
+        th.scope = 'col';
+        headers.append(th);
+      }
+      head.append(headers);
+      table.replaceChildren(head);
+      setupButtons.length = 0;
+      const scopes = {
+        osv: copy('패키지의 알려진 취약점', 'Known vulnerabilities in packages'),
+        skillspector: copy('AI 에이전트 스킬의 의심스러운 패턴', 'Suspicious patterns in AI agent skills'),
+        'codex-security': copy('소스 코드의 보안 문제', 'Security issues in source code'),
+        'open-code-review': copy('코드의 보안 및 동작 오류', 'Security and logic errors in code'),
+        php2shell: copy('입력한 웹 주소의 PHP 관련 응답 헤더', 'PHP response headers at a URL'),
+        cloudflare: copy('Codex를 이용한 보안 검토', 'Security review with Codex'),
+        anthropic: copy('Claude Code를 이용한 정적 분석', 'Static analysis with Claude Code'),
+      };
+      for (const [index, tool] of inventory.entries()) {
+        const ready = readyTool(tool);
+        const body = make('tbody');
+        const row = make('tr', 'tools-row');
+        const name = make('th');
+        name.scope = 'row';
+        name.append(make('strong', '', desktopToolName(tool.id)), make('span', 'tools-page-note', Object.hasOwn(scopes, tool.id) ? scopes[tool.id] : ''));
+        const installation = make('td');
+        const state = ready ? copy('사용 가능', 'Available')
+          : tool.unavailableReason === 'platform_unsupported' ? copy('지원 안 됨', 'Unsupported')
+          : tool.unavailableReason === 'node_required' ? copy('Node.js 필요', 'Needs Node.js')
+          : ['config_required', 'configuration_invalid'].includes(tool.unavailableReason) ? copy('설정 필요', 'Setup needed')
+          : copy('설치 확인 필요', 'Check installation');
+        installation.append(make('span', ready ? 'tools-state is-ready' : 'tools-state', state));
+        const auth = make('td', 'tools-auth', tool.authentication === 'not_required' ? copy('필요 없음', 'Not required') : copy('확인 전', 'Unverified'));
+        const action = make('td');
+        const toggle = make('button', 'quiet-button tools-guide-toggle', ready ? copy('사용 방법', 'How to use') : copy('설치 안내', 'Setup guide'));
+        toggle.type = 'button';
+        toggle.ariaLabel = `${desktopToolName(tool.id)} ${toggle.textContent}`;
+        const details = make('tr', 'tools-guide');
+        details.id = `tools-guide-${index}`;
+        details.hidden = !expandedGuides.has(tool.id);
+        toggle.setAttribute?.('aria-controls', details.id);
+        toggle.ariaExpanded = String(!details.hidden);
+        toggle.addEventListener('click', () => {
+          details.hidden = !details.hidden;
+          if (details.hidden) expandedGuides.delete(tool.id); else expandedGuides.add(tool.id);
+          toggle.ariaExpanded = String(!details.hidden);
+        });
+        action.append(toggle);
+        row.append(name, installation, auth, action);
+        const content = make('td');
+        content.colSpan = 4;
+        if (!ready && Object.hasOwn(unavailableLabels, tool.unavailableReason)) content.append(make('p', '', t(unavailableLabels[tool.unavailableReason])));
+        if (ready) {
+          const instructions = tool.id === 'osv'
+            ? copy('홈에서 코드 폴더를 선택하고 기본 검사를 시작하세요.', 'Select your code folder on Home, then start a basic scan.')
+            : copy('코드 폴더를 선택한 다음 고급 도구 설정에서 이 도구를 선택하세요.', 'Select a code folder, then choose this tool in advanced tool settings.');
+          content.append(make('p', '', instructions));
+        }
+        if (ready && tool.id === 'osv') {
+          content.append(make('p', '', t('OSV는 알려진 의존성 취약점을 찾습니다. 패키지 정보가 취약점 조회 서비스에 전송될 수 있습니다.')));
+        } else if (Object.hasOwn(desktopToolGuides, tool.id)) {
+          content.append(make('p', '', t(desktopToolGuides[tool.id])));
+        }
+        for (const action of tool.setupActions ?? []) {
+          const button = setupButton(tool, action);
+          setupButtons.push(button);
+          content.append(button);
+        }
+        details.append(content);
+        body.append(row, details);
+        table.append(body);
+      }
+    }
+    return (busy, readyCount, signature) => {
+      title.textContent = copy('검사 도구', 'Scan tools');
+      recheck.textContent = copy('상태 다시 확인', 'Recheck tools');
+      recheck.disabled = busy;
+      const total = inventory.length;
+      summary.textContent = projectKind === 'demo' && total === 1
+        ? copy('예제 검사에는 앱에 포함된 OSV Scanner만 사용합니다.', 'The example scan only uses the bundled OSV Scanner.')
+        : copy(`도구 ${total}개 중 ${readyCount}개를 사용할 수 있습니다. 기본 검사에는 OSV Scanner만 필요합니다.`, `${readyCount} of ${total} tools available. A basic scan only needs OSV Scanner.`);
+      summary.hidden = table.hidden = !total;
+      const text = active(job) ? copy('검사가 끝나면 도구 설정을 변경할 수 있습니다.', 'You can change tool settings after the scan finishes.') : t(message);
+      if (status.textContent !== text) status.textContent = text;
+      const nextSignature = getLocale() + signature;
+      if (nextSignature !== tableSignature) {
+        tableSignature = nextSignature;
+        drawTable();
+      }
+      for (const button of [config, node, ...setupButtons]) button.disabled = !enabled || busy;
+      config.textContent = t('도구 설정 파일 선택');
+      node.textContent = t('Node.js 실행 파일 선택');
+      note.textContent = copy('검사에 사용할 도구는 프로젝트를 선택한 후 지정합니다.', 'Select a project to choose which tools to run.');
+      warning.hidden = config.hidden;
+      warning.textContent = t('설정 파일에 지정된 프로그램은 현재 사용자 권한으로 실행됩니다. 직접 확인한 JSON 파일을 선택하세요.');
+      chosen.textContent = [configLabel, nodeConfigured && t('Node.js 실행 파일을 선택했습니다.')].filter(Boolean).join(' · ');
+    };
+  }
+  const drawToolsPage = desktop && $('desktop-tools-page') ? initializeToolsPage($('desktop-tools-page')) : null;
+
   function drawReadiness() {
     const busy = pending || active(job);
     const folder = $('desktop-folder');
@@ -321,6 +478,7 @@ export function initializeExecutionView({ document, window, getLocale, applyCata
     $('desktop-select-all').disabled = !enabled || busy || !folderLabel || selection.toolIds.length === readyCount;
     $('desktop-selection-count').textContent = t('선택 {selected}개 / 준비 {ready}개', { selected: selection.toolIds.length, ready: readyCount });
     const signature = JSON.stringify(readiness);
+    drawToolsPage?.(busy, inventory.filter(readyTool).length, JSON.stringify(inventory));
     if (signature !== readinessSignature) {
       readinessSignature = signature;
       readinessNodes.clear();
@@ -349,15 +507,7 @@ export function initializeExecutionView({ document, window, getLocale, applyCata
         const authentication = make('span', 'scan-tool-auth');
         const actions = make('div', 'scan-setup-actions');
         const buttons = (tool.setupActions ?? []).map((action) => {
-          const button = make('button', 'quiet-button');
-          button.type = 'button';
-          button.addEventListener('click', async () => {
-            if (button.disabled) return;
-            pending = true; message = ''; draw();
-            try { await nativeRequest('openSetup', [tool.id, action], (value) => value?.ok === true); }
-            catch (error) { message = errorMessage(error, '안내를 열지 못했습니다. 다시 시도하세요.'); }
-            finally { pending = false; draw(); }
-          });
+          const button = setupButton(tool, action);
           actions.append(button);
           return [action, button];
         });
@@ -598,7 +748,7 @@ export function initializeExecutionView({ document, window, getLocale, applyCata
     } catch (error) { message = errorMessage(error, '로컬 실행에 연결하지 못했습니다. 운영자가 제공한 실행 URL을 확인하세요.'); }
     finally { pending = false; draw(); schedulePoll(); }
   }
-  async function loadDesktopState(method) {
+  async function loadDesktopState(method, request = method) {
     revision++; window.clearTimeout(timer);
     pending = true;
     message = method === 'chooseDemo' ? '예제 검사를 준비하는 중…'
@@ -608,7 +758,7 @@ export function initializeExecutionView({ document, window, getLocale, applyCata
           : '도구 준비 상태를 확인하는 중…';
     draw();
     try {
-      const value = await nativeRequest(method, [], validDesktopState);
+      const value = await nativeRequest(request, [], validDesktopState);
       const selectedSource = (method === 'chooseFolder' || method === 'chooseDemo') && value.folderLabel && !value.selectionCancelled;
       const newKind = value.projectKind ?? (value.folderLabel ? 'folder' : null);
       const newFolder = selectedSource || value.folderLabel !== folderLabel || newKind !== projectKind;
@@ -625,7 +775,9 @@ export function initializeExecutionView({ document, window, getLocale, applyCata
       projectGuidance = value.projectGuidance ?? null;
       configLabel = value.configLabel ?? null;
       nodeConfigured = value.nodeConfigured === true;
+      hasHistory = value.hasHistory === true;
       readiness = value.tools;
+      inventory = value.inventory ?? readiness;
       const toolIds = readiness.filter((tool) => readyTool(tool) && (projectKind !== 'demo' || tool.id === 'osv') && ((defaultOSV && tool.id === 'osv') || selection.toolIds.includes(tool.id))).map((tool) => tool.id);
       if (method !== 'getState' || toolIds.length !== selection.toolIds.length) $('desktop-ai-consent').checked = false;
       selection = { targetId: folderLabel ? 'native-selection' : '', toolIds };
@@ -653,6 +805,22 @@ export function initializeExecutionView({ document, window, getLocale, applyCata
   if (desktop) {
     onModeChange({ enabled, desktop: true, lastRefresh, generation });
     $('desktop-scan').hidden = false;
+    $('desktop-pick-now')?.addEventListener('click', () => {
+      if (!$('desktop-pick-now').disabled) return loadDesktopState('chooseFolder');
+    });
+    const zone = $('desktop-drop-zone');
+    zone?.addEventListener('dragover', event => {
+      event.preventDefault();
+      zone.classList.add('dragging');
+    });
+    zone?.addEventListener('dragleave', event => {
+      if (!zone.contains(event.relatedTarget)) zone.classList.remove('dragging');
+    });
+    zone?.addEventListener('drop', event => {
+      event.preventDefault();
+      zone.classList.remove('dragging');
+      if (event.isTrusted && !$('desktop-pick-now').disabled) return loadDesktopState('chooseFolder', 'chooseDroppedFolder');
+    });
     $('desktop-own-route').addEventListener('click', () => showStep('folder'));
     $('desktop-guide-back').addEventListener('click', () => showStep('welcome'));
     $('desktop-review-back').addEventListener('click', () => showStep('welcome'));
@@ -688,6 +856,10 @@ export function initializeExecutionView({ document, window, getLocale, applyCata
   } else void discover();
   window.addEventListener('pagehide', () => window.clearTimeout(timer));
   return {
+    async hasSavedRuns() {
+      await initialDesktopLoad;
+      return hasHistory;
+    },
     render: draw,
     loadHistory,
     showStart: ({ folderGuide = false, resume = false } = {}) => {

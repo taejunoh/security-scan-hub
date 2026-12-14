@@ -224,8 +224,8 @@ if (!hasLock) {
       if (smokeDir) console.error('Desktop scan initialization failed:', error);
     }
     const unavailable = { error: { code: 'execution_unavailable' } };
-    const channelArities = { getState: 0, chooseFolder: 0, chooseDemo: 0, chooseConfig: 0, chooseNode: 0, startScan: 1, getJob: 0, cancelScan: 0, refreshResults: 0, openSetup: 2 };
-    const focusedActions = new Set(['chooseFolder', 'chooseDemo', 'chooseConfig', 'chooseNode', 'startScan', 'openSetup']);
+    const channelArities = { getState: 0, chooseFolder: 0, dropFolder: 1, chooseDemo: 0, chooseConfig: 0, chooseNode: 0, startScan: 1, getJob: 0, cancelScan: 0, refreshResults: 0, openSetup: 2 };
+    const focusedActions = new Set(['chooseFolder', 'dropFolder', 'chooseDemo', 'chooseConfig', 'chooseNode', 'startScan', 'openSetup']);
     for (const [method, arity] of Object.entries(channelArities)) {
       ipcMain.handle(`sec-hub:${method}`, async (event, ...args) => {
         const epoch = viewEpoch;

@@ -75,13 +75,18 @@ export async function createDesktopScanController({
     : folderTools();
   const excluded = () => [selected?.path, rootIdentity.path, demoRoot].filter(Boolean);
 
+  const describeTools = (entries) => entries.map(({ id, command, installation, ai, setup, unavailableReason }) => ({
+    id, installation, authentication: ai ? 'unknown' : 'not_required', selectable: Boolean(command), ai,
+    ...(setup ? { setupActions: Object.keys(setup) } : {}),
+    ...(unavailableReason ? { unavailableReason } : {}),
+  }));
+
   async function state(options) {
-    const tools = (options ?? await toolOptions()).map(({ id, command, installation, ai, setup, unavailableReason }) => ({
-      id, installation, authentication: ai ? 'unknown' : 'not_required', selectable: Boolean(command), ai,
-      ...(setup ? { setupActions: Object.keys(setup) } : {}),
-      ...(unavailableReason ? { unavailableReason } : {}),
-    }));
+    const tools = describeTools(options ?? await toolOptions());
+    // The example's scan allowlist stays separate from the app-wide setup page.
+    const inventory = selected?.projectKind === 'demo' ? describeTools(await folderTools()) : undefined;
     return {
+      ...(inventory ? { inventory } : {}),
       folderLabel: selected?.label ?? null,
       projectKind: selected?.projectKind ?? null,
       projectGuidance: selected?.guidance ?? null,
@@ -98,23 +103,39 @@ export async function createDesktopScanController({
     finally { nativeOperation = false; }
   }
 
+  function selectFolder(choose, current) {
+    return withNativeOperation(async () => {
+      const chosen = await choose();
+      if (!canUse(current)) return problem('forbidden');
+      if (!chosen) return { ...await state(), selectionCancelled: true };
+      let identity;
+      try { identity = await directoryIdentity(chosen); }
+      catch { return problem('target_unavailable'); }
+      if (!canUse(current)) return problem('forbidden');
+      if (overlaps(identity.path, rootIdentity.path) || overlaps(identity.path, demoRoot)) return problem('target_unavailable');
+      const guidance = await inspectProjectGuidance(identity.path);
+      if (!canUse(current)) return problem('forbidden');
+      selected = { id: randomUUID(), label: labelFor(identity.path, 'Selected folder'), path: identity.path, identity, projectKind: 'folder', guidance };
+      return state();
+    });
+  }
+
   return {
-    getState: () => state(),
-    chooseFolder(current = allowed) {
-      return withNativeOperation(async () => {
-        const chosen = await pickFolder();
-        if (!canUse(current)) return problem('forbidden');
-        if (!chosen) return { ...await state(), selectionCancelled: true };
-        let identity;
-        try { identity = await directoryIdentity(chosen); }
-        catch { return problem('target_unavailable'); }
-        if (!canUse(current)) return problem('forbidden');
-        if (overlaps(identity.path, rootIdentity.path) || overlaps(identity.path, demoRoot)) return problem('target_unavailable');
-        const guidance = await inspectProjectGuidance(identity.path);
-        if (!canUse(current)) return problem('forbidden');
-        selected = { id: randomUUID(), label: labelFor(identity.path, 'Selected folder'), path: identity.path, identity, projectKind: 'folder', guidance };
-        return state();
-      });
+    async getState() {
+      const snapshot = await state();
+      if (!selected && !generation) {
+        // Only request a catalog refresh on startup if the app has saved runs.
+        const directory = await opendir(rootIdentity.path);
+        for await (const entry of directory) {
+          if (entry.isDirectory()) { snapshot.hasHistory = true; break; }
+        }
+      }
+      return snapshot;
+    },
+    chooseFolder: (current = allowed) => selectFolder(pickFolder, current),
+    dropFolder(path, current = allowed) {
+      if (typeof path !== 'string' || !isAbsolute(path)) return problem('invalid_request');
+      return selectFolder(() => path, current);
     },
     chooseDemo(current = allowed) {
       return withNativeOperation(async () => {
@@ -225,7 +246,7 @@ export async function createDesktopScanController({
     openSetup(id, action, current = allowed) {
       return withNativeOperation(async () => {
         if (typeof id !== 'string' || !['install', 'sign_in'].includes(action)) return problem('setup_unavailable');
-        const tool = (await toolOptions()).find((entry) => entry.id === id);
+        const tool = (await folderTools()).find((entry) => entry.id === id);
         const url = tool?.setup?.[action];
         if (!url) return problem('setup_unavailable');
         if (!canUse(current)) return problem('forbidden');

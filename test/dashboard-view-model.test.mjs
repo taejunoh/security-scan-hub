@@ -410,6 +410,12 @@ test('dependency graph layout attaches forward, cycle, self and parallel edges w
   });
   const layout = layoutDependencyGraph(graph);
   assert.equal(layout.edges.length, 9, 'parallel and cyclic relationships are retained');
+  const highlighted = layoutDependencyGraph(graph, { selectedId: nodes[3].id, arrowTipGap: 6 });
+  const path = highlighted.edges.filter(edge => edge.selected);
+  assert.deepEqual(path.map(edge => edge.to), nodes.slice(1, 4).map(node => node.id));
+  for (const edge of path) assert.equal(edge.end.x, highlighted.positions.get(edge.to).x - 6);
+  const direct = layoutDependencyGraph(graph, { selectedId: nodes[5].id });
+  assert.deepEqual(direct.edges.filter(edge => edge.selected).map(edge => edge.from), ['.']);
   assert.equal(layout.positions.get(nodes[1].id).level, 1);
   assert.equal(layout.positions.get(nodes[2].id).level, 2);
   assert.equal(layout.positions.get(nodes[3].id).level, 3);

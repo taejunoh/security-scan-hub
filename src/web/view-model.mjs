@@ -123,10 +123,9 @@ export function dependencyGraphView(graph, { query = '', scope = 'all', graphLim
   };
 }
 
-export function layoutDependencyGraph(graph, { nodeWidth = 190, nodeHeight = 48, columnGap = 82, rowGap = 28, margin = 28 } = {}) {
+export function layoutDependencyGraph(graph, { nodeWidth = 190, nodeHeight = 48, columnGap = 82, rowGap = 28, margin = 28, selectedId, arrowTipGap = 2.15 } = {}) {
   const markerLength = 8;
   const markerPath = `M 0 0 L ${markerLength} ${markerLength / 2} L 0 ${markerLength}`;
-  const arrowTipGap = 2.15;
   const terminalLength = markerLength + 1;
   const routedColumnGap = Math.max(columnGap, markerLength + 24);
   const nodes = asArray(graph?.nodes).filter((node) => typeof node?.id === 'string' && node.id !== '.');
@@ -136,18 +135,24 @@ export function layoutDependencyGraph(graph, { nodeWidth = 190, nodeHeight = 48,
   for (const edge of edges) {
     if (edge.from !== '.' && !nodeIds.has(edge.from) || !nodeIds.has(edge.to)) continue;
     if (!bySource.has(edge.from)) bySource.set(edge.from, []);
-    bySource.get(edge.from).push(edge.to);
+    bySource.get(edge.from).push(edge);
   }
+  const predecessor = new Map();
   const depths = new Map([['.', 0]]);
   const queue = ['.'];
   for (let cursor = 0; cursor < queue.length; cursor += 1) {
     const source = queue[cursor];
-    for (const target of bySource.get(source) ?? []) {
+    for (const edge of bySource.get(source) ?? []) {
+      const target = edge.to;
       if (depths.has(target)) continue;
+      predecessor.set(target, edge);
       depths.set(target, (depths.get(source) ?? 0) + 1);
       queue.push(target);
     }
   }
+  // The first edge to each node gives a shortest recorded path, even in cyclic graphs.
+  const selectedPath = new Set();
+  for (let edge = predecessor.get(selectedId); edge; edge = predecessor.get(edge.from)) selectedPath.add(edge);
   for (const node of nodes) if (!depths.has(node.id)) depths.set(node.id, 1);
   const levels = new Map();
   for (const node of nodes) {
@@ -207,8 +212,16 @@ export function layoutDependencyGraph(graph, { nodeWidth = 190, nodeHeight = 48,
       end = { x: to.x - arrowTipGap, y: targetY };
       const gap = end.x - start.x;
       const approachX = end.x - terminalLength;
-      controls = [{ x: start.x + Math.max(12, gap * .32), y: start.y }, { x: approachX - 4, y: end.y }, { x: approachX, y: end.y }];
-      path = `M ${start.x} ${start.y} C ${controls[0].x} ${controls[0].y}, ${controls[1].x} ${controls[1].y}, ${approachX} ${end.y} H ${end.x}`;
+      const bend = Math.min(16, (approachX - start.x) / 3, Math.abs(end.y - start.y) / 2);
+      if (bend >= 10) {
+        const mid = (start.x + approachX) / 2;
+        const dy = Math.sign(end.y - start.y) * bend;
+        controls = [{ x: mid, y: start.y }, { x: mid, y: end.y }, { x: mid + bend, y: end.y }];
+        path = `M ${start.x} ${start.y} H ${mid - bend} C ${mid - bend * .3} ${start.y}, ${mid} ${start.y + dy * .3}, ${mid} ${start.y + dy} V ${end.y - dy} C ${mid} ${end.y - dy * .3}, ${mid + bend * .3} ${end.y}, ${mid + bend} ${end.y} H ${end.x}`;
+      } else {
+        controls = [{ x: start.x + Math.max(12, gap * .32), y: start.y }, { x: approachX - 4, y: end.y }, { x: approachX, y: end.y }];
+        path = `M ${start.x} ${start.y} C ${controls[0].x} ${controls[0].y}, ${controls[1].x} ${controls[1].y}, ${approachX} ${end.y} H ${end.x}`;
+      }
     } else if (to.level > from.level) {
       const lane = height + 24 + routeLaneIndex++ * 18;
       start = { x: from.x + nodeWidth, y: sourceY };
@@ -223,7 +236,7 @@ export function layoutDependencyGraph(graph, { nodeWidth = 190, nodeHeight = 48,
       path = `M ${start.x} ${start.y} H ${controls[0].x} V ${lane} H ${controls[2].x} V ${end.y} H ${end.x}`;
     }
     const route = edge.from === edge.to ? 'self' : to.level === from.level + 1 ? 'forward' : to.level > from.level ? 'skip' : 'back';
-    return { ...edge, start, end, controls, path, route };
+    return { ...edge, start, end, controls, path, route, selected: selectedPath.has(edge) };
   });
   const rightmost = Math.max(...[...positions.values()].map((rect) => rect.x + rect.width));
   const hasRightRoute = [...selfEdgeCounts.values()].some(Boolean) || laidOutEdges.some((edge) => edge.route === 'back');

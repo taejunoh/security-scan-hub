@@ -24,50 +24,45 @@
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10.75" cy="10.75" r="6.25"/><path d="m15.2 15.2 4.3 4.3"/></svg>
         <span data-i18n="검사 결과">검사 결과</span>
       </button>
-      <button id="desktop-nav-dependencies" type="button" hidden>
+      <button id="desktop-nav-dependencies" type="button">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m3 8 9-4.75L21 8l-9 4.75L3 8Zm0 4 9 4.75L21 12M3 16l9 4.75L21 16"/></svg>
-        <span data-i18n="의존성">의존성</span>
+        <span data-i18n="Dependency Map">Dependency Map</span>
       </button>
+      <button id="desktop-nav-tools" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h5m4 0h9M3 17h9m4 0h5"/><circle cx="10" cy="7" r="2"/><circle cx="14" cy="17" r="2"/></svg><span data-i18n="검사 도구">검사 도구</span></button>
     </nav>
     <div class="mast-meta"><label class="language-control"><span data-i18n="화면 언어">화면 언어</span><select id="language-select" aria-label="화면 언어" data-i18n-aria="화면 언어"><option value="ko">KO</option><option value="en">English</option></select></label><span id="execution-seal" class="seal" data-i18n="읽기 전용">읽기 전용</span><span id="snapshot-state">시작 스냅샷 대기</span></div>
   </header>
   <main id="main" tabindex="-1">
-    <div id="desktop-journey" class="journey-steps" role="group" aria-label="검사 단계" data-i18n-aria="검사 단계" hidden>
-      <ol>
-        <li id="journey-scan" aria-current="step"><span class="journey-step-number" aria-hidden="true">1</span><span class="journey-step-label" data-i18n="검사">검사</span></li>
-        <li id="journey-review"><span class="journey-step-number" aria-hidden="true">2</span><span class="journey-step-label" data-i18n="발견 항목 검토">발견 항목 검토</span></li>
-        <li id="journey-next"><span class="journey-step-number" aria-hidden="true">3</span><span class="journey-step-label" data-i18n="다음 조치">다음 조치</span></li>
-      </ol>
+    <div id="desktop-bar" hidden>
+      <div id="desktop-crumb"></div>
+      <button type="button" id="desktop-ready-badge"></button>
+      <div id="desktop-results-nav" class="desktop-results-nav" hidden>
+        <button id="desktop-results-history" class="scan-link" type="button" data-i18n="이전 결과 보기">이전 결과 보기</button>
+      </div>
+      <button id="desktop-new-scan" type="button" data-i18n="새 검사">새 검사</button>
     </div>
     <section id="desktop-scan" class="scan-console" aria-label="새 검사" data-i18n-aria="새 검사" hidden>
       <section id="desktop-welcome" class="scan-welcome" aria-labelledby="desktop-scan-title">
         <header class="scan-introduction">
-          <h2 id="desktop-scan-title" tabindex="-1" data-i18n="내가 만든 앱을 검사해 보세요">내가 만든 앱을 검사해 보세요</h2>
-          <p data-i18n="앱의 코드 폴더에서 알려진 보안 문제를 찾고, 발견 항목과 다음 조치를 확인하세요.">앱의 코드 폴더에서 알려진 보안 문제를 찾고, 발견 항목과 다음 조치를 확인하세요.</p>
+          <h2 id="desktop-scan-title" tabindex="-1" data-i18n="어떤 프로젝트를 검사할까요?"></h2>
+          <p data-i18n="앱이나 웹사이트를 만들 때 사용한 코드 폴더에서 알려진 보안 문제를 찾습니다."></p>
         </header>
-        <div class="scan-routes">
-          <div class="scan-route">
-            <button id="desktop-own-route" class="primary-button" type="button" aria-describedby="desktop-own-route-note">
-              <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="m6 3.5 10 6.5-10 6.5v-13Z"/></svg>
-              <span data-i18n="내가 만든 앱 검사">내가 만든 앱 검사</span>
-            </button>
-            <p id="desktop-own-route-note" data-i18n="앱의 코드가 들어 있는 폴더를 찾아 선택하세요.">앱의 코드가 들어 있는 폴더를 찾아 선택하세요.</p>
-          </div>
-          <div class="scan-route scan-route-example">
-            <button id="desktop-example-route" class="quiet-button" type="button" disabled aria-describedby="desktop-example-route-note" data-i18n="예제로 체험">예제로 체험</button>
-            <p id="desktop-example-route-note" data-i18n="함께 제공된 예제 앱으로 검사와 결과 보기를 체험하세요.">함께 제공된 예제 앱으로 검사와 결과 보기를 체험하세요.</p>
-          </div>
+        <div id="desktop-drop-zone">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><path d="M2 19V5a1 1 0 0 1 1-1h6l3 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1ZM2 10h20"/></svg>
+          <h3 data-i18n="코드 폴더를 여기에 놓으세요"></h3>
+          <p data-i18n="ZIP 파일이라면 압축을 푼 뒤 코드가 들어 있는 폴더를 선택하세요."></p>
+          <button id="desktop-pick-now" type="button" class="primary-button" disabled data-i18n="폴더 선택"></button>
+          <button id="desktop-own-route" class="scan-link" type="button" data-i18n="어떤 폴더를 선택하나요?"></button>
         </div>
-        <div class="scan-flow">
-          <h3 data-i18n="검사 순서">검사 순서</h3>
-          <ol>
-            <li data-i18n="내 앱이나 예제를 검사합니다.">내 앱이나 예제를 검사합니다.</li>
-            <li data-i18n="발견 항목과 근거를 검토합니다.">발견 항목과 근거를 검토합니다.</li>
-            <li data-i18n="안내에 따라 조치한 뒤 다시 검사합니다.">안내에 따라 조치한 뒤 다시 검사합니다.</li>
-          </ol>
+        <div class="home-example">
+          <div><h3 data-i18n="아직 프로젝트가 없으신가요?"></h3>
+          <p id="desktop-example-route-note" data-i18n="앱에 포함된 예제로 검사부터 조치 방법까지 살펴보세요."></p></div>
+          <button id="desktop-example-route" type="button" disabled aria-describedby="desktop-example-route-note"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="m6 3.5 10 6.5-10 6.5v-13Z"/></svg><span data-i18n="예제로 체험"></span></button>
         </div>
-        <p class="scan-scope-note" data-i18n="기본 검사에는 앱의 코드 폴더가 필요합니다. 웹사이트 주소만으로는 검사할 수 없으며, 컴퓨터 전체의 바이러스를 검사하지 않습니다.">기본 검사에는 앱의 코드 폴더가 필요합니다. 웹사이트 주소만으로는 검사할 수 없으며, 컴퓨터 전체의 바이러스를 검사하지 않습니다.</p>
-        <button id="desktop-saved-results" class="scan-link" type="button" data-i18n="이전 결과 보기">이전 결과 보기</button>
+        <div id="home-history" hidden>
+          <div class="home-history-heading"><h3 data-i18n="최근 검사"></h3><button id="desktop-saved-results" class="scan-link" type="button" data-i18n="기록 전체 보기"></button></div>
+          <div id="home-recent"></div>
+        </div>
       </section>
       <section id="desktop-folder-guide" class="scan-guide" aria-labelledby="desktop-folder-title" hidden>
         <button id="desktop-guide-back" class="scan-link scan-back" type="button" data-i18n="처음으로">처음으로</button>
@@ -138,14 +133,19 @@
         <button id="desktop-recheck" class="quiet-button" type="button" disabled hidden data-i18n="도구 상태 다시 확인">도구 상태 다시 확인</button>
       </div>
     </section>
+    <section id="desktop-tools-page" hidden></section>
+    <section id="map-empty" hidden>
+      <h2 tabindex="-1" id="map-empty-title" data-i18n="Dependency Map">Dependency Map</h2>
+      <p data-i18n="의존성 지도를 보려면 npm 잠금 파일이 있는 프로젝트를 검사하거나 저장된 검사 결과를 여세요."></p>
+      <button id="map-history" type="button" data-i18n="이전 결과 보기"></button>
+    </section>
     <section id="desktop-dependencies" class="dependency-view" aria-labelledby="desktop-dependencies-title" hidden>
-      <h2 id="desktop-dependencies-title" tabindex="-1" data-i18n="Dependency Map">Dependency Map</h2>
+      <div class="dependency-title-row">
+        <h2 id="desktop-dependencies-title" tabindex="-1" data-i18n="Dependency Map">Dependency Map</h2>
+        <div id="dependency-modes"></div>
+      </div>
       <div id="desktop-dependency-content"></div>
     </section>
-    <div id="desktop-results-nav" class="desktop-results-nav" hidden>
-      <button id="desktop-new-scan" class="quiet-button" type="button" data-i18n="새 검사">새 검사</button>
-      <button id="desktop-results-history" class="scan-link" type="button" data-i18n="이전 결과 보기">이전 결과 보기</button>
-    </div>
     <div class="intro"><p data-i18n="저장된 검사와 비교 자료를 살펴봅니다. 표시된 결과는 원본 검사 재검증이나 안전 판정이 아닙니다.">저장된 검사와 비교 자료를 살펴봅니다. 표시된 결과는 원본 검사 재검증이나 안전 판정이 아닙니다.</p><p id="refresh-note" class="refresh-note" data-i18n="새 파일을 반영하려면 서버를 다시 시작하세요.">새 파일을 반영하려면 서버를 다시 시작하세요.</p></div>
     <p id="live-status" class="live-status" role="status" aria-live="polite">화면을 준비하고 있습니다.</p>
     <div class="desk" data-reading="list">
@@ -180,7 +180,7 @@
         </details>
       </aside>
       <section class="workspace panel" aria-labelledby="workspace-title">
-        <div class="section-heading workspace-title"><h2 id="workspace-title" tabindex="-1">검사 기록</h2></div>
+        <div class="section-heading workspace-title"><h2 id="workspace-title" tabindex="-1">검사 기록</h2><ul id="inbox-severity" class="severity-summary"></ul></div>
         <div id="detail-state" class="empty-state">목록에서 저장된 검사 또는 비교를 선택하세요.</div>
         <div id="detail-content" class="detail-content"></div>
         <section class="compare-box" aria-labelledby="compare-title">

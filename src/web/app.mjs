@@ -59,6 +59,7 @@ let compareRequest = 0;
 let findingPage = 1;
 let comparisonPending = false;
 let allFindings = [];
+let searchableFindings = [];
 let activeRun;
 let filteredFindings = [];
 let reportedPackages = [];
@@ -72,16 +73,13 @@ let dependencyListOpen = false;
 let dependencyDetailOpen = { incoming: false, outgoing: false, vulnerabilities: false };
 let reportedPackagesOpen = false;
 let dependencyGraphResizeObserver;
+let dependencyZoom;
 let evidenceOpener;
 const wideResults = () => window.matchMedia('(min-width: 860px)').matches;
 
 const severityKeys = { critical: '치명적', high: '높음', medium: '보통', low: '낮음', info: '정보', unknown: '알 수 없음' };
 const severityName = (severity) => t(severityKeys[severity]);
 const packageLabel = ({ name, version }) => name && (version ? `${name} ${version}` : name);
-const svgLabel = (value, limit = 26) => {
-  const characters = Array.from(String(value ?? ''));
-  return characters.length > limit ? `${characters.slice(0, limit - 1).join('')}…` : characters.join('');
-};
 const toolName = desktopToolName;
 function projectName({ target, projectKind }) {
   if (projectKind === 'demo') return t('예제 프로젝트');
@@ -173,6 +171,7 @@ function drawCatalog() {
   list.replaceChildren();
   if (!catalog) return;
   const items = visibleArtifacts();
+  if (executionMode.desktop) drawRecent(items);
   const filtered = filterArtifacts(items, {
     query: $('catalog-search').value,
     kind: $('kind-filter').value,
@@ -237,18 +236,63 @@ function updateSnapshotChrome() {
 }
 function setReading(reading) {
   desk().dataset.reading = reading;
-  if (!document.body.dataset.desktopView) return;
-  const current = document.body.dataset.desktopView === 'scan' ? 'scan' : reading === 'evidence' ? 'next' : 'review';
-  for (const name of ['scan', 'review', 'next']) {
-    const step = $(`journey-${name}`);
-    if (name === current) step.setAttribute('aria-current', 'step');
-    else step.removeAttribute('aria-current');
+}
+function uiIcon(name) {
+  const paths = {
+    network: 'M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4',
+    list: 'M4 6h1m4 0h11M4 12h1m4 0h11M4 18h1m4 0h11',
+    search: 'M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0ZM15.5 15.5 21 21',
+    maximize: 'M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5',
+    'arrow-right': 'M4 12h16m-6-6 6 6-6 6',
+    folder: 'M2 19V5h7l3 3h10v11z',
+  };
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const path = document.createElementNS(svg.namespaceURI, 'path');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'ui-icon');
+  svg.setAttribute('aria-hidden', 'true');
+  path.setAttribute('d', paths[name]);
+  svg.append(path);
+  return svg;
+}
+function drawDesktopBar() {
+  const view = document.body.dataset.desktopView;
+  if (!view) return;
+  const crumb = $('desktop-crumb');
+  crumb.replaceChildren();
+  if (activeRun && ['dependencies', 'results'].includes(view)) {
+    crumb.append(uiIcon('folder'), el('span', '', projectName(activeRun)), el('span', '', ' / '));
+  }
+  crumb.append(el('strong', '', t(({ scan: '홈', results: '검사 결과', dependencies: 'Dependency Map', tools: '검사 도구' })[view])));
+  $('desktop-new-scan').hidden = view === 'scan';
+  $('desktop-ready-badge').hidden = view !== 'scan';
+}
+function drawRecent(items) {
+  const recent = items.filter(a => a.kind === 'run' && a.summary && !starterExample(a))
+    .sort((a, b) => Date.parse(b.summary.startedAt) - Date.parse(a.summary.startedAt)).slice(0, 3);
+  $('home-history').hidden = !recent.length;
+  $('home-recent').replaceChildren();
+  for (const { id, summary } of recent) {
+    const row = el('button', 'recent-row');
+    row.type = 'button';
+    const date = new Date(summary.startedAt);
+    row.append(uiIcon('folder'), el('strong', '', projectName(summary)), safeStatusStamp(summary.status),
+      el('span', '', isNaN(date.getTime()) ? '' : date.toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })), uiIcon('arrow-right'));
+    row.addEventListener('click', async () => {
+      showDesktopResults({ fresh: true });
+      await selectArtifact(id);
+      if (selectedId === id && $('detail-state').hidden) focusResults();
+    });
+    $('home-recent').append(row);
   }
 }
 function setDesktopView(view) {
   document.body.dataset.desktopView = view;
-  $('desktop-dependencies').hidden = view !== 'dependencies';
-  for (const [name, destination] of [['home', 'scan'], ['results', 'results'], ['dependencies', 'dependencies']]) {
+  $('desktop-tools-page').hidden = view !== 'tools';
+  $('desktop-dependencies').hidden = view !== 'dependencies' || !dependencyMapAvailable(activeRun);
+  $('map-empty').hidden = view !== 'dependencies' || dependencyMapAvailable(activeRun);
+  drawDesktopBar();
+  for (const [name, destination] of [['home', 'scan'], ['results', 'results'], ['dependencies', 'dependencies'], ['tools', 'tools']]) {
     const button = $(`desktop-nav-${name}`);
     if (view === destination) button.setAttribute('aria-current', 'page');
     else button.removeAttribute('aria-current');
@@ -265,8 +309,8 @@ function showDesktopResults({ fresh = false } = {}) {
   setReading(wideResults() && findingView.selectedIndex !== null ? 'preview' : 'list');
 }
 function showDesktopDependencies() {
-  if (!dependencyMapAvailable(activeRun)) return;
   setDesktopView('dependencies');
+  if (!dependencyMapAvailable(activeRun)) return $('map-empty-title').focus();
   drawDesktopDependencies();
   $('desktop-dependencies-title').focus();
 }
@@ -305,7 +349,7 @@ function updateExecutionMode(mode) {
     else setDesktopView('scan');
     $('desktop-navigation').hidden = false;
     $('desktop-results-nav').hidden = false;
-    $('desktop-journey').hidden = false;
+    $('desktop-bar').hidden = false;
   }
   executionMode = mode;
   $('execution-seal').dataset.i18n = mode.desktop ? '데스크톱 검사' : mode.enabled ? '로컬 실행 가능' : '읽기 전용';
@@ -462,6 +506,8 @@ function findingCell(label, className = '') {
   return cell;
 }
 function resetFindingView() {
+  searchableFindings = [];
+  $('inbox-severity').replaceChildren();
   findingView = { query: '', severity: 'all', tool: 'all', page: 1, selectedIndex: null, locale };
   findingPage = 1;
   setReading('list');
@@ -526,6 +572,130 @@ function openFullEvidence(opener, guidance) {
   target.focus({ preventScroll: true });
   target.scrollIntoView({ block: 'start', behavior: 'instant' });
 }
+const inboxText = (ko, en) => locale === 'ko' ? ko : en;
+const inboxAdvisories = new Map([
+  ['GHSA-35jh-r3h4-6jhm', ['템플릿 함수의 명령어 삽입', '이 버전의 템플릿 함수에 문제가 보고됐습니다. 앱에서 이 함수를 쓰는지 개발자와 확인하세요.']],
+  ['GHSA-r5fr-rjxr-66jc', ['템플릿의 imports 키를 통한 코드 삽입', '템플릿의 imports 키 이름을 외부 입력으로 정하는 부분이 있는지 확인하세요.']],
+  ['GHSA-29mw-wpgm-hmr9', ['정규식 처리로 인한 서비스 거부', '특정 입력을 처리할 때 앱이 느려질 수 있습니다. 영향을 받는 함수를 사용하는지 확인하세요.']],
+  ['GHSA-xxjr-mmjv-4gpg', ['객체 속성 변경 시 프로토타입 오염', '객체 속성을 변경할 때 다른 객체에 영향을 줄 수 있습니다. 권고문에 나온 함수를 사용하는지 확인하세요.']],
+]);
+function inboxAdvisory(finding, dependency) {
+  return dependency.name === 'lodash' ? inboxAdvisories.get(finding.vulnerabilityId || finding.ruleId) : undefined;
+}
+function inboxTitle(finding, dependency) {
+  const original = finding.title ?? t('제목 미기록');
+  return locale === 'ko' ? inboxAdvisory(finding, dependency)?.[0] ?? original : original;
+}
+function inboxIcon(path) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('class', 'inbox-icon');
+  const line = document.createElementNS(svg.namespaceURI, 'path');
+  line.setAttribute('d', path);
+  svg.append(line);
+  return svg;
+}
+function inboxAdvice(finding, dependency) {
+  const action = findingAction(finding, dependency);
+  if (action.kind === 'dependency') {
+    if (action.fixedVersion) {
+      const name = dependency.name;
+      return inboxText(`개발자에게 ${name} 업데이트를 요청하세요. 이 항목의 수정 버전은 ${action.fixedVersion}입니다. 업데이트 후 앱 동작을 확인하고 다시 검사하세요.`,
+        `Ask your developer to update ${name}. The advisory lists ${action.fixedVersion} as the fixed version for this issue. Test the app and scan again.`);
+    }
+    return inboxText('개발자와 함께 권고문에서 영향을 받는 버전과 수정 버전을 확인하세요. 호환되는 업데이트를 적용한 뒤 앱을 테스트하고 다시 검사하세요.',
+      'Check the affected and fixed versions in the advisory with your developer. Apply a compatible update, test the app and scan again.');
+  }
+  if (action.kind === 'php') return t('HTTP 헤더는 단서입니다. 서버에서 실제 PHP 버전과 배포판의 보안 패치 적용 여부를 확인하세요.');
+  if (action.kind === 'code') return t('문제를 확인한 뒤 도구의 제안을 검토하고, 적용할 변경을 테스트한 후 다시 검사하세요.');
+  return t('저장된 결과에 구체적인 수정안이 없습니다. 원본 근거로 원인을 확인한 뒤 변경을 결정하세요.');
+}
+function inboxDeveloperNote(finding, dependency) {
+  // Only include bounded package coordinates and public advisory IDs. Never copy
+  // raw messages, code, file paths, URLs or other free-form scanner output.
+  const safePackage = /^(?:@[\w.-]+\/)?[\w.-]{1,100}$/;
+  const safeVersion = /^v?\d[\w.+-]{0,63}$/;
+  const name = dependency.name?.length <= 150 && safePackage.test(dependency.name) ? dependency.name : '';
+  const version = name && safeVersion.test(dependency.version) ? dependency.version : '';
+  const fixedVersion = name && safeVersion.test(dependency.fixedVersion) ? dependency.fixedVersion : '';
+  const id = finding.vulnerabilityId || finding.ruleId;
+  const publicId = /^(?:GHSA-[a-z0-9]{4}-[a-z0-9]{4}-[a-z0-9]{4}|(?:CVE|GO|PYSEC|RUSTSEC|OSV)-\d{4}-\d{1,12})$/.test(id) ? id : '';
+  const source = ['osv', 'skillspector', 'codex-security', 'open-code-review', 'cloudflare', 'anthropic', 'php2shell'].includes(finding.toolId) && toolName(finding.toolId);
+  const line = finding.location?.line;
+  return [
+    inboxText('보안 검사 결과 검토 요청', 'Security finding for review'),
+    [source, severityName(findingSeverity(finding)), packageLabel({ name, version }), publicId].filter(Boolean).join(' · '),
+    Number.isSafeInteger(line) && line > 0 ? t('보고된 줄 {v0}', { v0: line }) : '',
+    finding.verification === 'candidate' ? t('검증 상태: 후보') : '',
+    inboxAdvice(finding, { name, fixedVersion }),
+  ].filter(Boolean).join('\n');
+}
+function inboxCopyControl(finding, dependency) {
+  const wrapper = el('div', 'inbox-copy');
+  const button = el('button', 'primary-button', inboxText('개발자에게 전달할 내용 복사', 'Copy summary for developer'));
+  button.type = 'button';
+  button.prepend(inboxIcon('M9 10a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-9a2 2 0 0 1-2-2z M5 16H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v1'));
+  const status = el('p');
+  status.setAttribute('role', 'status');
+  const note = el('textarea');
+  note.readOnly = true;
+  note.hidden = true;
+  note.setAttribute('aria-label', inboxText('개발자에게 전달할 내용', 'Developer summary'));
+  button.addEventListener('click', async () => {
+    note.value = inboxDeveloperNote(finding, dependency);
+    note.hidden = false;
+    note.classList.add('inbox-copy-pending');
+    note.focus({ preventScroll: true });
+    note.select();
+    try {
+      // A user-initiated selection copy also works with desktop permissions disabled.
+      if (!document.execCommand?.('copy')) await navigator.clipboard.writeText(note.value);
+      note.hidden = true;
+      status.textContent = inboxText('복사했습니다.', 'Summary copied.');
+      button.focus({ preventScroll: true });
+    } catch {
+      status.textContent = inboxText('자동 복사가 차단됐습니다. 아래 내용을 직접 복사하세요.', 'Copy was blocked. Copy the text below manually.');
+    } finally {
+      note.classList.remove('inbox-copy-pending');
+    }
+  });
+  wrapper.append(button, status, note);
+  return wrapper;
+}
+function inboxPreview(finding, dependency, summary) {
+  const preview = el('article', 'evidence-preview');
+  const source = el('div', 'inbox-source');
+  source.append(severityBadge(finding), el('span', '', toolName(finding.toolId)));
+  const heading = advisoryText(el('h3'), inboxTitle(finding, dependency));
+  heading.tabIndex = -1;
+  preview.append(source, heading);
+  const path = typeof finding.location === 'string' ? finding.location : finding.location?.path;
+  const filename = typeof path === 'string' ? path.split(/[\\/]/).at(-1) : '';
+  const label = [packageLabel(dependency), filename].filter(Boolean).join('　·　');
+  if (label) preview.append(el('p', 'evidence-package', label));
+  const advice = el('section', 'inbox-advice');
+  const guidance = el('button', 'evidence-view-guidance', inboxText('먼저 할 일', 'What to do first'));
+  guidance.type = 'button';
+  guidance.title = t('조치 안내 보기');
+  guidance.prepend(inboxIcon('M3 6l2 2 4-4 M3 16l2 2 4-4 M13 6h8 M13 12h8 M13 18h8'));
+  guidance.addEventListener('click', () => openFullEvidence('.evidence-view-guidance', true));
+  advice.append(guidance, el('p', '', inboxAdvice(finding, dependency)));
+  if (finding.verification === 'candidate') advice.append(el('p', 'inbox-candidate', t('검증 상태: 후보')));
+  preview.append(advice, el('h4', '', inboxText('왜 확인해야 하나요?', 'Why review this?')));
+  const reason = locale === 'ko' && inboxAdvisory(finding, dependency)?.[1];
+  const fallback = finding.toolId === 'osv'
+    ? inboxText('보고된 패키지 버전이 앱에서 실제로 사용되는지, 권고문의 영향 조건에 해당하는지 개발자와 확인하세요.',
+      'Check whether the app uses the reported package version and whether the advisory applies.')
+    : t('보고된 위치와 근거를 살펴보고, 이 문제가 프로젝트에 실제로 영향을 주는지 확인하세요.');
+  preview.append(advisoryText(el('p', 'evidence-excerpt'), reason || summary || fallback));
+  const details = el('button', 'evidence-view-details', inboxText('원문과 발견 근거', 'Original finding and evidence'));
+  details.type = 'button';
+  details.append(inboxIcon('M9 6l6 6-6 6'));
+  details.addEventListener('click', () => openFullEvidence('.evidence-view-details', false));
+  preview.append(details, inboxCopyControl(finding, dependency));
+  return preview;
+}
 function drawEvidence() {
   const parent = $('evidence-content');
   parent.replaceChildren();
@@ -542,21 +712,7 @@ function drawEvidence() {
     .map((value) => value.trim().split(/\r?\n\s*\r?\n|(?:```|~~~)/, 1)[0].trim())
     .find((value) => value);
   const excerpt = (limit) => summary.length > limit ? `${summary.slice(0, limit).replace(/\s+\S*$/, '').trimEnd()}…` : summary;
-  if (executionMode.desktop) {
-    const preview = el('article', 'evidence-preview');
-    const heading = advisoryText(el('h3'), title);
-    heading.tabIndex = -1;
-    preview.append(severityBadge(finding), heading);
-    if (summary) preview.append(advisoryText(el('p', 'evidence-excerpt'), excerpt(240)));
-    if (label) preview.append(el('p', 'evidence-package', label));
-    const guidance = el('button', 'primary-button evidence-view-guidance', t('조치 안내 보기'));
-    const details = el('button', 'scan-link evidence-view-details', t('전체 상세 보기'));
-    guidance.type = details.type = 'button';
-    guidance.addEventListener('click', () => openFullEvidence('.evidence-view-guidance', true));
-    details.addEventListener('click', () => openFullEvidence('.evidence-view-details', false));
-    preview.append(guidance, details);
-    parent.append(preview);
-  }
+  if (executionMode.desktop) parent.append(inboxPreview(finding, dependency, summary && excerpt(220)));
   const article = el('article', executionMode.desktop ? 'evidence-record evidence-full' : 'evidence-record');
   const lead = el('div', 'evidence-lead');
   lead.append(severityBadge(finding), advisoryText(el('h3'), title));
@@ -598,7 +754,7 @@ function selectFinding(index, keyboard) {
   listScroll = window.scrollY;
   listFocusIndex = index;
   evidenceOpener = undefined;
-  findingView = transitionFindingView(allFindings, findingView, { selectedIndex: index });
+  findingView = transitionFindingView(searchableFindings, findingView, { selectedIndex: index });
   drawFindingRows();
   drawEvidence();
   setReading(executionMode.desktop ? 'preview' : 'evidence');
@@ -617,7 +773,7 @@ function updateReportedPackages() {
   if (!executionMode.desktop) return;
   dependencyPage = 1;
   reportedPackages = reportedDependencyPackages(allFindings);
-  $('desktop-nav-dependencies').hidden = !dependencyMapAvailable(activeRun);
+  drawDesktopBar();
   if (!dependencyMapAvailable(activeRun) && document.body.dataset.desktopView === 'dependencies') showDesktopResults();
   if (document.body.dataset.desktopView === 'dependencies') drawDesktopDependencies();
 }
@@ -633,35 +789,175 @@ function openDependencyFinding(index) {
   findingPage = Math.floor(filteredFindings.indexOf(finding) / 100) + 1;
   selectFinding(index);
 }
+const mapCopy = (ko, en) => locale === 'ko' ? ko : en;
+function mapButton(text, icon, action) {
+  const button = el('button', 'dependency-button', text);
+  button.type = 'button';
+  if (icon) button.prepend(uiIcon(icon));
+  button.addEventListener('click', action);
+  return button;
+}
+
+function drawDependencyCanvas(graph, matchesFor, roleFor, selectPackage) {
+  const layout = layoutDependencyGraph(graph, {
+    nodeWidth: 154, nodeHeight: 80, columnGap: 76, rowGap: graph.nodes.length <= 4 ? 90 : 36,
+    margin: 26, arrowTipGap: 6, selectedId: selectedDependencyId,
+  });
+  const svgElement = (name, attrs = {}) => {
+    const element = document.createElementNS('http://www.w3.org/2000/svg', name);
+    for (const [key, value] of Object.entries(attrs)) element.setAttribute(key, String(value));
+    return element;
+  };
+  const height = Math.max(360, layout.height + 58);
+  const svg = svgElement('svg', {
+    class: 'dependency-graph', role: 'group', 'aria-label': t('Dependency graph accessible label'),
+    viewBox: `0 0 ${layout.width} ${height}`, width: layout.width * (dependencyZoom ?? 1), height: height * (dependencyZoom ?? 1),
+  });
+  const defs = svgElement('defs');
+  for (const suffix of ['', '-selected', '-workspace']) {
+    const marker = svgElement('marker', {
+      id: 'dependency-arrow' + suffix, viewBox: '-2 -2 12 12', refX: 8, refY: 4,
+      markerWidth: 12, markerHeight: 16, preserveAspectRatio: 'none', markerUnits: 'userSpaceOnUse', orient: 'auto',
+    });
+    marker.append(svgElement('path', { d: layout.markerPath, class: 'dependency-arrow' + suffix }));
+    defs.append(marker);
+  }
+  svg.append(defs);
+  const drawing = svgElement('g', { transform: `translate(0 ${(height - layout.height + 58) / 2})` });
+  const edgeLayer = svgElement('g', { class: 'dependency-edge-layer', 'aria-hidden': true });
+  for (const edge of layout.edges.sort((a, b) => Number(a.selected) - Number(b.selected))) {
+    const workspace = ['workspaceLink', 'workspaceMember'].includes(edge.relationship);
+    const suffix = edge.selected ? '-selected' : workspace ? '-workspace' : '';
+    const line = svgElement('path', {
+      d: edge.path, 'marker-end': `url(#dependency-arrow${suffix})`,
+      class: `dependency-edge dependency-edge-${edge.kind} dependency-edge-route-${edge.route} dependency-edge-type-${edge.relationship}${edge.selected ? ' selected' : ''}`,
+    });
+    const title = svgElement('title');
+    title.textContent = workspace ? t('Workspace dependency') : edge.relationship === 'peerDependency'
+      ? t('Peer dependency') : t(edge.kind === 'direct' ? 'Direct dependency' : 'Transitive dependency');
+    line.append(title);
+    edgeLayer.append(line);
+  }
+  drawing.append(edgeLayer);
+  const columns = new Map();
+  const project = { id: '.', name: projectName(activeRun), ...graph.root };
+  for (const node of [project, ...graph.nodes]) {
+    const root = node.id === '.';
+    const { x, y, width, height, level } = layout.positions.get(node.id);
+    const role = root ? mapCopy('내 프로젝트', 'My project') : roleFor(node);
+    const label = role === t('No recorded parent relationship') ? t('Packages') : role;
+    columns.set(level, { x, label: columns.has(level) && columns.get(level).label !== label ? t('Packages') : label });
+    const host = svgElement('foreignObject', { x, y, width, height, overflow: 'visible' });
+    const card = el(root ? 'div' : 'button', root ? 'dependency-root' : 'dependency-node');
+    const row = el('span', 'dependency-node-row');
+    row.append(el('strong', '', root && activeRun.projectKind === 'demo' ? projectName(activeRun) : node.name));
+    card.title = `${packageLabel(node)}\n${node.path ?? node.id}`;
+    if (!root) {
+      const count = matchesFor(node).length;
+      if (count) row.append(el('span', 'dependency-node-count', mapCopy(`${count}건`, String(count))));
+      card.type = 'button';
+      card.classList.toggle('selected', node.id === selectedDependencyId);
+      card.classList.toggle('dependency-workspace-node', ['workspace', 'workspace-link'].includes(node.kind));
+      card.setAttribute('aria-pressed', String(node.id === selectedDependencyId));
+      card.setAttribute('aria-label', [packageLabel(node), node.path ?? node.id, role, count && t('발견 항목 {v0}건', { v0: count })].filter(Boolean).join(' · '));
+      card.addEventListener('click', () => selectPackage(node.id));
+    }
+    card.append(row, el('span', 'dependency-version', node.version || t('Version not recorded')));
+    host.append(card);
+    drawing.append(host);
+  }
+  for (const { x, label } of columns.values()) {
+    const title = svgElement('text', { class: 'dependency-column', x: x + layout.nodeWidth / 2, y: 39, 'text-anchor': 'middle' });
+    title.textContent = label;
+    svg.append(title);
+  }
+  svg.append(drawing);
+  const canvas = el('div', 'dependency-canvas');
+  const scroll = el('div', 'dependency-graph-scroll');
+  const zoom = el('div', 'dependency-zoom');
+  const minus = mapButton('−', null, () => resize(-1));
+  const reset = mapButton('', null, () => { dependencyZoom = 1; resize(); });
+  const plus = mapButton('+', null, () => resize(1));
+  const fit = mapButton(mapCopy('전체 보기', 'Fit to view'), 'maximize', () => { dependencyZoom = null; resize(); });
+  minus.setAttribute('aria-label', mapCopy('축소', 'Zoom out'));
+  plus.setAttribute('aria-label', mapCopy('확대', 'Zoom in'));
+  reset.title = mapCopy('100%로 재설정', 'Reset to 100%');
+  const hint = el('p', 'dependency-scroll-hint', t('Dependency graph scroll hint'));
+  hint.hidden = true;
+  hint.setAttribute('role', 'status');
+  zoom.append(minus, reset, plus, fit);
+  scroll.append(svg);
+  canvas.append(scroll, zoom);
+  const resize = (step = 0) => {
+    if (!scroll.clientWidth) return;
+    const auto = Math.min(1, scroll.clientWidth / layout.width, scroll.clientHeight / height);
+    const scale = dependencyZoom === undefined ? Math.max(.82, auto) : dependencyZoom ?? auto;
+    if (step) dependencyZoom = Math.max(.1, Math.min(3, Math.round((scale + step * .2) * 100) / 100));
+    const next = dependencyZoom ?? scale;
+    svg.setAttribute('width', String(layout.width * next));
+    svg.setAttribute('height', String(height * next));
+    reset.textContent = `${Math.round(next * 100)}%`;
+    minus.disabled = next <= .1;
+    plus.disabled = next >= 3;
+    hint.hidden = scroll.scrollWidth <= scroll.clientWidth + 1;
+  };
+  dependencyGraphResizeObserver = new ResizeObserver(() => resize());
+  dependencyGraphResizeObserver.observe(scroll);
+  return [canvas, hint];
+}
+
 function drawDesktopDependencies() {
   dependencyGraphResizeObserver?.disconnect();
   dependencyGraphResizeObserver = undefined;
   const parent = $('desktop-dependency-content');
   parent.replaceChildren();
+  const mode = $('dependency-modes');
+  mode.replaceChildren();
   if (!activeRun) return;
   const graph = dependencyGraphView(activeRun.dependencyGraph, { query: dependencyQuery, scope: dependencyScope });
-  const graphStatus = el('section', `dependency-graph-panel dependency-overview dependency-state-${graph.status}`);
-  graphStatus.setAttribute('aria-labelledby', 'dependency-status-title');
-  const overviewHead = el('div', 'dependency-overview-head');
-  const statusTitle = el('h3', '', t(graph.status === 'complete' ? 'Dependency graph complete' : graph.status === 'partial' ? 'Dependency graph partial' : 'Dependency graph unavailable'));
-  statusTitle.id = 'dependency-status-title';
-  const graphMeta = el('div', 'dependency-overview-meta');
-  const projectMeta = el('div', 'dependency-project-meta');
-  projectMeta.append(el('span', 'dependency-field-label', t('Project')), el('strong', 'dependency-project-name', projectName(activeRun)));
-  graphMeta.append(projectMeta);
-  const counts = el('div', 'dependency-counts');
-  for (const [label, value] of [['Packages', graph.totalNodes ?? 0], ['Relationships', graph.totalEdges ?? 0]]) {
-    const metric = el('div', 'dependency-count');
-    metric.append(el('span', 'dependency-field-label', t(label)), el('strong', '', String(value)));
-    counts.append(metric);
+  const available = graph.status !== 'unavailable';
+  const listMode = graph.tooLarge || dependencyListOpen;
+  const byPackage = new Map(reportedPackages.filter((entry) => entry.ecosystem === 'npm' && entry.version)
+    .map((entry) => [JSON.stringify([entry.name, entry.version]), entry.findingIndices]));
+  const matchesFor = (node) => byPackage.get(JSON.stringify([node.name, node.version])) ?? [];
+  const direct = new Set(graph.allEdges.filter((edge) => edge.from === '.').map((edge) => edge.to));
+  const incomingIds = new Set(graph.allEdges.map((edge) => edge.to));
+  const roleFor = (node) => t(direct.has(node.id) ? 'Direct dependency' : incomingIds.has(node.id) ? 'Transitive dependency' : 'No recorded parent relationship');
+  const selectPackage = (id) => {
+    selectedDependencyId = id;
+    dependencyRelationPage = { incoming: 1, outgoing: 1 };
+    dependencyDetailOpen = { incoming: false, outgoing: false, vulnerabilities: false };
+    drawDesktopDependencies();
+    const selected = parent.querySelector('.dependency-node.selected, .dependency-graph-list [aria-pressed="true"]');
+    selected?.focus({ preventScroll: true });
+    selected?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' });
+    parent.querySelector('.dependency-detail')?.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  };
+  if (available) {
+    for (const [list, label, icon] of [[false, mapCopy('지도', 'Map'), 'network'], [true, mapCopy('목록', 'List'), 'list']]) {
+      const button = mapButton(label, icon, () => {
+        dependencyListOpen = list;
+        drawDesktopDependencies();
+        mode.querySelector('[aria-pressed="true"]')?.focus({ preventScroll: true });
+      });
+      button.setAttribute('aria-pressed', String(listMode === list));
+      button.disabled = !list && graph.tooLarge;
+      mode.append(button);
+    }
+    const counts = el('p', 'dependency-totals');
+    const file = graph.lockfiles?.[0]?.path;
+    const source = file ? mapCopy(`${file} 기준`, `From ${file}`) : '';
+    counts.append(el('span', '', mapCopy(`패키지 ${graph.totalNodes}개`, `${graph.totalNodes} package${graph.totalNodes === 1 ? '' : 's'}`)),
+      el('span', '', mapCopy(`관계 ${graph.totalEdges}개`, `${graph.totalEdges} relationship${graph.totalEdges === 1 ? '' : 's'}`)));
+    if (source) counts.append(el('span', '', source));
+    parent.append(counts);
   }
-  graphMeta.append(counts);
-  overviewHead.append(statusTitle, graphMeta);
-  graphStatus.append(overviewHead);
-  if (!activeRun.dependencyGraph) graphStatus.append(el('p', 'dependency-state-note', t('Dependency graph not saved')));
-  if (graph.status === 'unavailable' && activeRun.dependencyGraph) graphStatus.append(el('p', 'dependency-state-note', t('Dependency graph unavailable detail')));
+  if (graph.status !== 'complete') {
+    parent.append(el('h3', 'dependency-status-title', t(available ? 'Dependency graph partial' : 'Dependency graph unavailable')));
+    if (!available) parent.append(el('p', 'dependency-state-note', t(activeRun.dependencyGraph ? 'Dependency graph unavailable detail' : 'Dependency graph not saved')));
+  }
   const coverage = el('details', 'dependency-coverage');
-  coverage.append(el('summary', '', t('Scope and limitations')));
+  coverage.append(el('summary', '', mapCopy('기록 범위와 제한', 'Scope and limitations')));
   const coverageBody = el('div', 'dependency-coverage-body');
   const scopeField = el('div', 'dependency-coverage-field');
   scopeField.append(el('h4', '', t('Graph scope')), el('p', '', t('Dependency Map scope')));
@@ -678,23 +974,22 @@ function drawDesktopDependencies() {
     for (const limitation of graph.limitations) coverageBody.append(el('p', 'dependency-notice', t(limitation)));
   }
   coverage.append(coverageBody);
-  graphStatus.append(coverage);
-  parent.append(graphStatus);
-
   const mapLayout = el('div', 'dependency-map-layout');
   const mapMain = el('div', 'dependency-map-main');
   const detailPanel = el('aside', 'dependency-detail-panel');
   detailPanel.setAttribute('aria-label', t('Selected package details'));
   mapLayout.append(mapMain, detailPanel);
-  parent.append(mapLayout);
 
   const controls = el('div', 'dependency-controls');
   const searchLabel = el('label', 'dependency-search');
-  searchLabel.append(el('span', '', t('Search packages')));
+  searchLabel.append(uiIcon('search'));
   const search = el('input');
   search.id = 'dependency-search-input'; search.type = 'search'; search.value = dependencyQuery; search.autocomplete = 'off';
   searchLabel.htmlFor = search.id;
-  search.addEventListener('input', () => {
+  search.placeholder = t('Search packages');
+  search.setAttribute('aria-label', t('Search packages'));
+  search.addEventListener('input', (event) => {
+    if (event.isComposing) return;
     const cursor = search.selectionStart;
     dependencyQuery = search.value; dependencyListPage = 1; selectedDependencyId = null; drawDesktopDependencies();
     const nextSearch = $('dependency-search-input'); nextSearch?.focus({ preventScroll: true });
@@ -702,226 +997,178 @@ function drawDesktopDependencies() {
   });
   searchLabel.append(search);
   const scopeLabel = el('label', 'dependency-filter');
-  scopeLabel.append(el('span', '', t('Relationship scope')));
   const scopeSelect = el('select');
+  scopeSelect.setAttribute('aria-label', t('Relationship scope'));
   for (const [value, label] of [['all', 'All relationships'], ['direct', 'Direct dependencies'], ['transitive', 'Transitive dependencies']]) {
     const option = el('option', '', t(label)); option.value = value; scopeSelect.append(option);
   }
   scopeSelect.value = dependencyScope;
-  scopeSelect.addEventListener('change', () => { dependencyScope = scopeSelect.value; selectedDependencyId = null; drawDesktopDependencies(); });
+  scopeSelect.addEventListener('change', () => {
+    dependencyScope = scopeSelect.value; dependencyListPage = 1;
+    selectedDependencyId = null; drawDesktopDependencies();
+    parent.querySelector('.dependency-filter select')?.focus({ preventScroll: true });
+  });
   scopeLabel.append(scopeSelect);
   controls.append(searchLabel, scopeLabel);
-  mapMain.append(controls);
-
-  if (graph.status !== 'unavailable' && graph.nodes.length) {
-    if (graph.tooLarge) {
-      mapMain.append(el('p', 'dependency-notice dependency-fallback-note', t('Dependency graph relation fallback')));
-    } else {
-      const svgNS = 'http://www.w3.org/2000/svg';
-      const svg = document.createElementNS(svgNS, 'svg');
-      svg.classList.add('dependency-graph');
-      const compactGraph = graph.nodes.length <= 8;
-      if (compactGraph) svg.classList.add('dependency-graph-compact');
-      svg.setAttribute('role', 'group');
-      svg.setAttribute('aria-label', t('Dependency graph accessible label'));
-      const layout = layoutDependencyGraph(graph, compactGraph ? { nodeWidth: 138, nodeHeight: 44, columnGap: 42, rowGap: 16, margin: 18 } : {});
-      svg.setAttribute('viewBox', `0 0 ${layout.width} ${layout.height}`);
-      svg.setAttribute('width', String(layout.width));
-      svg.setAttribute('height', String(layout.height));
-      svg.style.width = `${layout.width}px`;
-      svg.style.height = `${layout.height}px`;
-      const defs = document.createElementNS(svgNS, 'defs');
-      const marker = document.createElementNS(svgNS, 'marker');
-      const markerSize = layout.markerLength;
-      marker.id = 'dependency-arrow'; marker.setAttribute('viewBox', `-1 -1 ${markerSize + 2} ${markerSize + 2}`); marker.setAttribute('refX', String(markerSize)); marker.setAttribute('refY', String(markerSize / 2));
-      marker.setAttribute('markerWidth', String(markerSize + 2)); marker.setAttribute('markerHeight', String(markerSize + 2)); marker.setAttribute('markerUnits', 'userSpaceOnUse'); marker.setAttribute('orient', 'auto');
-      const arrow = document.createElementNS(svgNS, 'path'); arrow.setAttribute('d', layout.markerPath); arrow.setAttribute('class', 'dependency-arrow'); marker.append(arrow); defs.append(marker); svg.append(defs);
-      const directIds = new Set(graph.allEdges.filter((edge) => edge.from === '.').map((edge) => edge.to));
-      const incomingIds = new Set(graph.allEdges.map((edge) => edge.to));
-      const edgeLayer = document.createElementNS(svgNS, 'g');
-      edgeLayer.setAttribute('class', 'dependency-edge-layer');
-      for (const edge of layout.edges) {
-        const line = document.createElementNS(svgNS, 'path');
-        line.setAttribute('d', edge.path);
-        line.setAttribute('class', `dependency-edge dependency-edge-${edge.kind} dependency-edge-route-${edge.route} dependency-edge-type-${edge.relationship}`);
-        line.setAttribute('marker-end', 'url(#dependency-arrow)');
-        line.setAttribute('aria-hidden', 'true');
-        const edgeTitle = document.createElementNS(svgNS, 'title');
-        edgeTitle.textContent = edge.relationship === 'workspaceLink' || edge.relationship === 'workspaceMember' ? t('Workspace dependency') : edge.relationship === 'peerDependency' ? t('Peer dependency') : t(edge.kind === 'direct' ? 'Direct dependency' : 'Transitive dependency');
-        line.append(edgeTitle);
-        edgeLayer.append(line);
-      }
-      const rootGroup = document.createElementNS(svgNS, 'g');
-      rootGroup.setAttribute('class', 'dependency-root');
-      const root = layout.positions.get('.');
-      const rootRect = document.createElementNS(svgNS, 'rect'); rootRect.setAttribute('x', String(root.x)); rootRect.setAttribute('y', String(root.y)); rootRect.setAttribute('width', String(layout.nodeWidth)); rootRect.setAttribute('height', String(layout.nodeHeight)); rootGroup.append(rootRect);
-      const rootName = graph.root?.name || projectName(activeRun);
-      rootGroup.setAttribute('aria-label', rootName);
-      const textLimit = compactGraph ? 18 : 22;
-      const rootText = document.createElementNS(svgNS, 'text'); rootText.setAttribute('x', String(root.x + 10)); rootText.setAttribute('y', String(root.y + 28)); rootText.textContent = svgLabel(rootName, textLimit); rootGroup.append(rootText);
-      const rootTitle = document.createElementNS(svgNS, 'title'); rootTitle.textContent = rootName; rootGroup.append(rootTitle); svg.append(rootGroup);
-      for (const node of graph.nodes) {
-        const point = layout.positions.get(node.id);
-        const group = document.createElementNS(svgNS, 'g');
-        group.setAttribute('class', `dependency-node${selectedDependencyId === node.id ? ' selected' : ''}${node.kind === 'workspace' || node.kind === 'workspace-link' ? ' dependency-workspace-node' : ''}`);
-        group.setAttribute('tabindex', '0'); group.setAttribute('role', 'button');
-        const relationshipLabel = directIds.has(node.id) ? t('Direct dependency') : incomingIds.has(node.id) ? t('Transitive dependency') : t('No recorded parent relationship');
-        group.setAttribute('aria-label', `${node.name}${node.version ? ` ${node.version}` : ''} · ${node.path ?? node.id} · ${relationshipLabel}`);
-        const rect = document.createElementNS(svgNS, 'rect'); rect.setAttribute('x', String(point.x)); rect.setAttribute('y', String(point.y)); rect.setAttribute('width', String(layout.nodeWidth)); rect.setAttribute('height', String(layout.nodeHeight)); group.append(rect);
-        const label = document.createElementNS(svgNS, 'text'); label.setAttribute('x', String(point.x + 10)); label.setAttribute('y', String(point.y + 19)); label.textContent = svgLabel(node.name, textLimit); group.append(label);
-        const title = document.createElementNS(svgNS, 'title'); title.textContent = `${node.name}${node.version ? ` ${node.version}` : ''}\n${node.path ?? node.id}`; group.append(title);
-        const version = document.createElementNS(svgNS, 'text'); version.setAttribute('x', String(point.x + 10)); version.setAttribute('y', String(point.y + 37)); version.setAttribute('class', 'dependency-node-version'); version.textContent = svgLabel(node.version, compactGraph ? 19 : 25); group.append(version);
-        const selectNode = () => { selectedDependencyId = node.id; dependencyRelationPage = { incoming: 1, outgoing: 1 }; drawDesktopDependencies(); parent.querySelector('.dependency-node.selected')?.focus(); parent.querySelector('.dependency-detail')?.scrollIntoView({ block: 'nearest', behavior: 'instant' }); };
-        group.addEventListener('click', selectNode);
-        group.addEventListener('keydown', (event) => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectNode(); } });
-        svg.append(group);
-      }
-      svg.append(edgeLayer);
-      const scroll = el('div', 'dependency-graph-scroll');
-      scroll.append(svg);
-      mapMain.append(scroll);
-      const scrollHint = el('p', 'dependency-scroll-hint', t('Dependency graph scroll hint'));
-      scrollHint.hidden = true;
-      scrollHint.setAttribute('role', 'status');
-      mapMain.append(scrollHint);
-      if ('ResizeObserver' in window) {
-        dependencyGraphResizeObserver = new ResizeObserver(() => { scrollHint.hidden = scroll.scrollWidth <= scroll.clientWidth + 1; });
-        dependencyGraphResizeObserver.observe(scroll);
-        requestAnimationFrame(() => { scrollHint.hidden = scroll.scrollWidth <= scroll.clientWidth + 1; });
-      }
-      const legend = el('ul', 'dependency-legend');
-      legend.append(el('li', 'legend-direct', t('Direct dependency')), el('li', 'legend-transitive', t('Transitive dependency')), el('li', 'legend-workspace', t('Workspace dependency')));
-      mapMain.append(legend);
-    }
-    const packageListDisclosure = el('details', 'dependency-package-list-disclosure');
-    packageListDisclosure.open = graph.tooLarge || dependencyListOpen;
-    packageListDisclosure.addEventListener('toggle', () => { dependencyListOpen = packageListDisclosure.open; });
-    packageListDisclosure.append(el('summary', '', t('Dependency package list count', { v0: graph.totalNodes })));
-    const packageList = el('ul', 'dependency-graph-list');
-    packageList.setAttribute('aria-label', t('Dependency package list'));
+  if (available) parent.append(controls);
+  const reports = el('div', 'dependency-reports');
+  parent.append(reports);
+  if (available && graph.nodes.length) {
+    parent.append(mapLayout);
     const graphPage = pageItems(graph.nodes, dependencyListPage);
     dependencyListPage = graphPage.page;
-    for (const node of graphPage.items) {
-      const row = el('li');
-      const button = el('button', 'quiet-button dependency-package-row');
-      const packageName = el('span', 'dependency-row-name', node.name);
-      const packageVersion = el('span', 'dependency-row-version', node.version || t('Version not recorded'));
-      const packagePath = el('span', 'dependency-row-path mono', node.path ?? node.id);
-      button.append(packageName, packageVersion, packagePath);
-      button.type = 'button'; button.setAttribute('aria-pressed', String(selectedDependencyId === node.id));
-      button.addEventListener('click', () => { selectedDependencyId = node.id; dependencyRelationPage = { incoming: 1, outgoing: 1 }; dependencyDetailOpen = { incoming: false, outgoing: false, vulnerabilities: false }; drawDesktopDependencies(); parent.querySelector('.dependency-graph-list [aria-pressed="true"]')?.focus(); parent.querySelector('.dependency-detail')?.scrollIntoView({ block: 'nearest', behavior: 'instant' }); });
-      row.append(button); packageList.append(row);
+    const candidates = listMode ? graphPage.items : graph.nodes;
+    const selected = candidates.find((node) => node.id === selectedDependencyId)
+      ?? candidates.find((node) => matchesFor(node).length) ?? candidates[0];
+    if (selectedDependencyId !== selected.id) {
+      selectedDependencyId = selected.id;
+      dependencyRelationPage = { incoming: 1, outgoing: 1 };
+      dependencyDetailOpen = { incoming: false, outgoing: false, vulnerabilities: false };
     }
-    packageListDisclosure.append(packageList);
-    if (graphPage.pages > 1) drawPager(packageListDisclosure, graphPage, (number) => { dependencyListPage = number; drawDesktopDependencies(); });
-    mapMain.append(packageListDisclosure);
-    const selected = graph.allNodes.find((node) => node.id === selectedDependencyId);
-    if (selected) {
-      const detail = el('section', 'dependency-detail'); detail.setAttribute('aria-live', 'polite');
-      const packageHeading = el('div', 'dependency-detail-heading');
-      packageHeading.append(el('span', 'dependency-field-label', t('Package')), el('h3', '', selected.name));
-      detail.append(packageHeading);
-      const attributes = el('dl', 'dependency-detail-fields');
-      const versionField = el('div', 'dependency-detail-field');
-      versionField.append(el('dt', '', t('Version')), el('dd', '', selected.version || t('Version not recorded')));
-      attributes.append(versionField);
-      if (selected.path) {
-        const pathField = el('div', 'dependency-detail-field dependency-detail-path');
-        pathField.append(el('dt', '', t('Path')), el('dd', 'mono', selected.path));
-        attributes.append(pathField);
-      }
-      detail.append(attributes);
-      const directIds = new Set(graph.allEdges.filter((edge) => edge.from === '.').map((edge) => edge.to));
-      const hasIncoming = graph.allEdges.some((edge) => edge.to === selected.id);
-      const role = el('div', 'dependency-role-field');
-      role.append(el('span', 'dependency-field-label', t('Relationship role')), el('strong', 'dependency-kind', t(directIds.has(selected.id) ? 'Direct dependency' : hasIncoming ? 'Transitive dependency' : 'No recorded parent relationship')));
-      detail.append(role);
-
-      const relationshipNames = {
-        dependency: 'Dependency relationship', devDependency: 'Development dependency', optionalDependency: 'Optional dependency',
-        peerDependency: 'Peer dependency', workspaceLink: 'Workspace dependency', workspaceMember: 'Workspace membership',
-      };
-      const drawRelations = (direction) => {
-        const incoming = direction === 'incoming';
-        const relationships = graph.allEdges.filter((edge) => incoming ? edge.to === selected.id : edge.from === selected.id);
-        if (!relationships.length) return;
-        const section = el('details', 'dependency-relations');
-        section.open = dependencyDetailOpen[direction];
-        section.addEventListener('toggle', () => { dependencyDetailOpen[direction] = section.open; });
-        section.append(el('summary', '', t(incoming ? 'Parent packages count' : 'Dependency packages count', { v0: relationships.length })));
-        const page = pageItems(relationships, dependencyRelationPage[direction]);
-        dependencyRelationPage[direction] = page.page;
-        const list = el('ul', 'dependency-relations-list');
-        for (const edge of page.items) {
-          const otherId = incoming ? edge.from : edge.to;
-          const other = otherId === '.' ? graph.root : graph.allNodes.find((node) => node.id === otherId);
-          if (!other) continue;
-          const item = el('li');
-          const label = otherId === '.' ? el('span', 'dependency-relation-target') : el('button', 'quiet-button dependency-relation-target');
-          const relationName = el('span', 'dependency-row-name', other.name);
-          const relationVersion = el('span', 'dependency-row-version', other.version || t('Version not recorded'));
-          const relationPath = el('span', 'dependency-row-path mono', other.path ?? other.id);
-          label.append(relationName, relationVersion, relationPath);
-          if (otherId !== '.') {
-            label.type = 'button';
-            label.addEventListener('click', () => {
-              dependencyQuery = ''; dependencyScope = 'all';
-              const index = graph.allNodes.findIndex((node) => node.id === otherId);
-              dependencyListPage = Math.floor(Math.max(0, index) / 100) + 1;
-              selectedDependencyId = otherId; dependencyRelationPage = { incoming: 1, outgoing: 1 };
-              drawDesktopDependencies();
-              parent.querySelector('.dependency-node.selected, .dependency-graph-list [aria-pressed="true"]')?.focus();
-            });
-          }
-          item.append(el('span', 'tag', t(relationshipNames[edge.relationship] ?? 'Unknown')), label);
-          list.append(item);
-        }
-        section.append(list);
-        if (page.pages > 1) drawPager(section, page, (number) => { dependencyRelationPage[direction] = number; dependencyDetailOpen[direction] = true; drawDesktopDependencies(); });
-        detail.append(section);
-      };
-      drawRelations('incoming');
-      drawRelations('outgoing');
-      const matches = allFindings.flatMap((finding, index) => {
-        const pkg = findingPackage(finding);
-        const locationPackage = finding.location?.package;
-        const ecosystem = finding.evidence?.package?.ecosystem ?? (typeof locationPackage === 'string' && locationPackage.includes(':') ? locationPackage.slice(0, locationPackage.indexOf(':')) : undefined);
-        return ecosystem === 'npm' && pkg.name === selected.name && Boolean(pkg.version) && pkg.version === selected.version ? [index] : [];
-      });
-      if (matches.length) {
-        const vulnerabilityDetails = el('details', 'dependency-relations');
-        vulnerabilityDetails.open = dependencyDetailOpen.vulnerabilities;
-        vulnerabilityDetails.addEventListener('toggle', () => { dependencyDetailOpen.vulnerabilities = vulnerabilityDetails.open; });
-        vulnerabilityDetails.append(el('summary', '', t('Related vulnerabilities count', { v0: matches.length })));
-        const vulnerabilityList = el('ul', 'dependency-relations-list');
-        for (const index of matches) {
-          const finding = allFindings[index];
-          const item = el('li');
-          const button = advisoryText(el('button', 'quiet-button'), finding.title ?? t('제목 미기록'));
-          button.type = 'button'; button.addEventListener('click', () => openDependencyFinding(index));
-          item.append(severityBadge(finding), button); vulnerabilityList.append(item);
-        }
-        vulnerabilityDetails.append(vulnerabilityList);
-        detail.append(vulnerabilityDetails);
-      } else detail.append(el('p', 'dependency-notice dependency-empty-vulnerabilities', t('No linked vulnerabilities')));
-      detailPanel.append(detail);
+    if (graph.tooLarge) mapMain.append(el('p', 'dependency-notice dependency-fallback-note', t('Dependency graph relation fallback')));
+    if (!listMode) {
+      mapMain.append(...drawDependencyCanvas(graph, matchesFor, roleFor, selectPackage));
     } else {
-      detailPanel.append(el('p', 'dependency-selection-hint', t('Select a package to see its parents, dependencies, and vulnerabilities.')));
+      const packageList = el('ul', 'dependency-graph-list');
+      packageList.setAttribute('aria-label', t('Dependency package list'));
+      for (const node of graphPage.items) {
+        const row = el('li');
+        const button = el('button', 'quiet-button dependency-package-row');
+        const packageName = el('span', 'dependency-row-name', node.name);
+        const packageVersion = el('span', 'dependency-row-version', node.version || t('Version not recorded'));
+        const packagePath = el('span', 'dependency-row-path mono', node.path ?? node.id);
+        button.append(packageName, packageVersion, packagePath);
+        button.type = 'button'; button.setAttribute('aria-pressed', String(selectedDependencyId === node.id));
+        button.addEventListener('click', () => selectPackage(node.id));
+        row.append(button); packageList.append(row);
+      }
+      mapMain.append(packageList);
+      if (graphPage.pages > 1) drawPager(mapMain, graphPage, (number) => { dependencyListPage = number; drawDesktopDependencies(); });
     }
-  } else if (graph.status !== 'unavailable') {
-    mapMain.append(el('p', 'dependency-notice', t('No graph packages match')));
-  } else {
-    detailPanel.append(el('p', 'dependency-selection-hint', t('Select a package to see its parents, dependencies, and vulnerabilities.')));
-  }
 
+    const detail = el('section', 'dependency-detail'); detail.setAttribute('aria-live', 'polite');
+    const packageHeading = el('div', 'dependency-detail-heading');
+    packageHeading.append(el('h3', '', selected.name), el('span', 'dependency-role', roleFor(selected)));
+    detail.append(packageHeading, el('p', 'dependency-selected-version', selected.version || t('Version not recorded')));
+    const field = (label, value) => {
+      const item = el('div', 'dependency-attribute');
+      item.append(el('span', '', label), el('strong', '', value));
+      detail.append(item);
+    };
+    const relationshipNames = {
+      dependency: 'Dependency relationship', devDependency: 'Development dependency', optionalDependency: 'Optional dependency',
+      peerDependency: 'Peer dependency', workspaceLink: 'Workspace dependency', workspaceMember: 'Workspace membership',
+    };
+    const drawRelations = (direction) => {
+      const incoming = direction === 'incoming';
+      const relationships = graph.allEdges.filter((edge) => incoming ? edge.to === selected.id : edge.from === selected.id);
+      if (!relationships.length) {
+        field(incoming ? t('Incoming relationships') : mapCopy('이 패키지가 사용하는 패키지', 'Dependencies'), mapCopy('없음', 'None'));
+        return;
+      }
+      if (incoming && relationships.length === 1 && relationships[0].from === '.' && relationships[0].relationship === 'dependency') {
+        field(mapCopy('사용하는 프로젝트', 'Used by project'), graph.root?.name || projectName(activeRun));
+        return;
+      }
+      const section = el('details', 'dependency-relations');
+      section.open = dependencyDetailOpen[direction];
+      section.addEventListener('toggle', () => { dependencyDetailOpen[direction] = section.open; });
+      section.append(el('summary', '', t(incoming ? 'Parent packages count' : 'Dependency packages count', { v0: relationships.length })));
+      const page = pageItems(relationships, dependencyRelationPage[direction]);
+      dependencyRelationPage[direction] = page.page;
+      const list = el('ul', 'dependency-relations-list');
+      for (const edge of page.items) {
+        const otherId = incoming ? edge.from : edge.to;
+        const other = otherId === '.' ? graph.root : graph.allNodes.find((node) => node.id === otherId);
+        if (!other) continue;
+        const item = el('li');
+        const label = otherId === '.' ? el('span', 'dependency-relation-target') : el('button', 'quiet-button dependency-relation-target');
+        const relationName = el('span', 'dependency-row-name', other.name);
+        const relationVersion = el('span', 'dependency-row-version', other.version || t('Version not recorded'));
+        const relationPath = el('span', 'dependency-row-path mono', other.path ?? other.id);
+        label.append(relationName, relationVersion, relationPath);
+        if (otherId !== '.') {
+          label.type = 'button';
+          label.addEventListener('click', () => {
+            dependencyQuery = ''; dependencyScope = 'all';
+            const index = graph.allNodes.findIndex((node) => node.id === otherId);
+            dependencyListPage = Math.floor(Math.max(0, index) / 100) + 1;
+            selectPackage(otherId);
+          });
+        }
+        item.append(el('span', 'tag', t(relationshipNames[edge.relationship] ?? 'Unknown')), label);
+        list.append(item);
+      }
+      section.append(list);
+      if (page.pages > 1) drawPager(section, page, (number) => { dependencyRelationPage[direction] = number; dependencyDetailOpen[direction] = true; drawDesktopDependencies(); });
+      detail.append(section);
+    };
+    drawRelations('incoming');
+    field(mapCopy('패키지 위치', 'Package location'), selected.path ?? selected.id);
+    drawRelations('outgoing');
+    const matches = matchesFor(selected);
+    if (matches.length) {
+      const badges = el('div', 'dependency-severities');
+      const counts = new Map();
+      for (const index of matches) {
+        const key = findingSeverity(allFindings[index]);
+        counts.set(key, (counts.get(key) ?? 0) + 1);
+      }
+      for (const key of Object.keys(severityKeys)) {
+        if (counts.has(key)) badges.append(el('span', `severity-badge severity-${key}`, `${severityName(key)} ${counts.get(key)}`));
+      }
+      detail.append(badges);
+      const vulnerabilityDetails = el('details', 'dependency-relations');
+      vulnerabilityDetails.open = dependencyDetailOpen.vulnerabilities;
+      vulnerabilityDetails.addEventListener('toggle', () => { dependencyDetailOpen.vulnerabilities = vulnerabilityDetails.open; });
+      const action = el('summary', 'dependency-action', mapCopy(`발견 항목 ${matches.length}건 보기`, `View ${matches.length} finding${matches.length === 1 ? '' : 's'}`));
+      action.append(uiIcon('arrow-right'));
+      vulnerabilityDetails.append(action);
+      const vulnerabilityList = el('ul', 'dependency-relations-list');
+      for (const index of matches) {
+        const finding = allFindings[index];
+        const item = el('li');
+        const button = advisoryText(el('button', 'quiet-button'), inboxTitle(finding, findingPackage(finding)));
+        button.type = 'button'; button.addEventListener('click', () => openDependencyFinding(index));
+        item.append(severityBadge(finding), button); vulnerabilityList.append(item);
+      }
+      vulnerabilityDetails.append(vulnerabilityList);
+      detail.append(vulnerabilityDetails);
+    } else detail.append(el('p', 'dependency-notice dependency-empty-vulnerabilities', t('No linked vulnerabilities')));
+    detailPanel.append(detail);
+  } else if (available) {
+    parent.append(el('p', 'dependency-notice', t('No graph packages match')));
+  }
+  const footer = el('div', 'dependency-footer');
+  if (available && graph.nodes.length && !listMode) {
+    footer.append(el('p', '', mapCopy('화살표는 사용하는 쪽에서 필요한 패키지를 가리킵니다.', 'Arrows point from a project or package to its dependencies.')));
+    if (graph.edges.some((edge) => ['workspaceLink', 'workspaceMember'].includes(edge.relationship))) {
+      footer.append(el('span', 'dependency-workspace-key', t('Workspace dependency')));
+    }
+  }
+  footer.append(coverage);
+  parent.append(footer);
   if (!reportedPackages.length) {
     parent.append(el('p', 'dependency-empty-vulnerabilities', t('No reported vulnerable packages')));
     return;
   }
-  const reportedDisclosure = el('details', 'dependency-reported-list');
-  reportedDisclosure.open = reportedPackagesOpen;
-  reportedDisclosure.addEventListener('toggle', () => { reportedPackagesOpen = reportedDisclosure.open; });
-  reportedDisclosure.append(el('summary', '', t('Reported vulnerable packages count', { v0: reportedPackages.length })));
+  const reportedDisclosure = el('div', 'dependency-reported-list');
+  reportedDisclosure.id = 'dependency-reported-list';
+  reportedDisclosure.hidden = available && !reportedPackagesOpen;
+  const count = reportedPackages.length;
+  const label = mapCopy(`발견 항목이 있는 패키지 ${count}개`, `${count} package${count === 1 ? '' : 's'} with findings`);
+  if (available) {
+    const toggle = mapButton(label, null, () => {
+      reportedPackagesOpen = !reportedPackagesOpen;
+      reportedDisclosure.hidden = !reportedPackagesOpen;
+      toggle.setAttribute('aria-expanded', String(reportedPackagesOpen));
+    });
+    toggle.setAttribute('aria-expanded', String(reportedPackagesOpen));
+    toggle.setAttribute('aria-controls', reportedDisclosure.id);
+    controls.append(toggle);
+  } else {
+    reportedDisclosure.append(el('h3', '', label));
+  }
   const page = pageItems(reportedPackages, dependencyPage);
   dependencyPage = page.page;
   const list = el('ul', 'dependency-list');
@@ -951,7 +1198,7 @@ function drawDesktopDependencies() {
       for (const index of current.items) {
         const finding = allFindings[index];
         const item = el('li');
-        const button = advisoryText(el('button', 'quiet-button'), finding.title ?? t('제목 미기록'));
+        const button = advisoryText(el('button', 'quiet-button'), inboxTitle(finding, findingPackage(finding)));
         button.type = 'button';
         button.addEventListener('click', () => openDependencyFinding(index));
         item.append(severityBadge(finding), button);
@@ -969,7 +1216,7 @@ function drawDesktopDependencies() {
   }
   reportedDisclosure.append(list);
   if (page.pages > 1) drawPager(reportedDisclosure, page, (number) => { dependencyPage = number; reportedPackagesOpen = true; drawDesktopDependencies(); });
-  parent.append(reportedDisclosure);
+  reports.append(reportedDisclosure);
 }
 function drawPager(parent, info, onPage) {
   const pager = el('div', 'pager');
@@ -1010,8 +1257,10 @@ function drawFindingRows() {
     const index = allFindings.indexOf(finding);
     row.dataset.selected = String(index === findingView.selectedIndex);
     const select = el('button', 'finding-select');
-    const label = packageLabel(findingPackage(finding));
-    select.append(advisoryText(el('span', 'finding-title'), finding.title ?? t('제목 미기록')));
+    const dependency = findingPackage(finding);
+    const label = [packageLabel(dependency), executionMode.desktop && (finding.vulnerabilityId || finding.ruleId)].filter(Boolean).join('　·　');
+    const title = executionMode.desktop ? inboxTitle(finding, dependency) : finding.title ?? t('제목 미기록');
+    select.append(advisoryText(el('span', 'finding-title'), title));
     if (label) select.append(el('span', 'finding-package', label));
     select.type = 'button';
     select.dataset.findingIndex = String(index);
@@ -1031,7 +1280,15 @@ function drawFindingRows() {
     : t('현재 검색·필터와 일치하는 항목이 없습니다. 조건을 변경하거나 결과 필터를 초기화하세요.');
   const pager = section.querySelector('.pager');
   if (pager) pager.remove();
-  if (info.pages > 1) drawPager(section, info, (page) => { findingView = transitionFindingView(allFindings, findingView, { page }); findingPage = findingView.page; drawFindingRows(); });
+  if (info.pages > 1) drawPager(section, info, (page) => {
+    findingView = transitionFindingView(searchableFindings, findingView, { page });
+    findingPage = findingView.page;
+    if (executionMode.desktop && wideResults()) {
+      findingView.selectedIndex = allFindings.indexOf(filteredFindings[(findingPage - 1) * 100]);
+      drawEvidence();
+    }
+    drawFindingRows();
+  });
   const count = section.querySelector('.block-heading small');
   if (count) count.textContent = info.total === allFindings.length ? '' : t('{v1}건 중 {v0}건 표시', { v0: info.total, v1: allFindings.length });
 }
@@ -1046,6 +1303,10 @@ function drawFindings(parent, run) {
   const search = document.createElement('input');
   search.type = 'search'; search.placeholder = t('패키지, 제목, 권고문 ID'); search.setAttribute('aria-label', t('검사 결과 검색'));
   search.value = findingView.query; search.id = 'finding-search';
+  if (executionMode.desktop) {
+    search.placeholder = inboxText('패키지, 제목 또는 권고문 ID', 'Package, title or advisory ID');
+    searchLabel.replaceChildren(inboxIcon('M18 10a8 8 0 1 1-16 0 8 8 0 1 1 16 0 M16 16l6 6'));
+  }
   searchLabel.append(search);
   const severityLabel = el('label', 'filters-label', t('심각도'));
   const severity = document.createElement('select');
@@ -1054,12 +1315,20 @@ function drawFindings(parent, run) {
     const option = document.createElement('option'); option.value = value; option.textContent = title; severity.append(option);
   }
   severity.value = findingView.severity; severity.id = 'finding-severity';
+  if (executionMode.desktop) {
+    severity.options[0].textContent = inboxText('모든 심각도', 'All severities');
+    severityLabel.replaceChildren();
+  }
   severityLabel.append(severity);
   const toolLabel = el('label', 'filters-label', t('도구 ID'));
   const toolSelect = document.createElement('select'); toolSelect.setAttribute('aria-label', t('도구 ID 필터'));
   const all = document.createElement('option'); all.value = 'all'; all.textContent = t('전체'); toolSelect.append(all);
   for (const id of tools) { const option = document.createElement('option'); option.value = id; option.textContent = toolName(id); toolSelect.append(option); }
   toolSelect.value = findingView.tool; toolSelect.id = 'finding-tool';
+  if (executionMode.desktop) {
+    all.textContent = t('전체 도구');
+    toolLabel.replaceChildren();
+  }
   toolLabel.append(toolSelect);
   const reset = el('button', 'quiet-button filters-reset', t('결과 필터 초기화'));
   reset.type = 'button';
@@ -1072,7 +1341,7 @@ function drawFindings(parent, run) {
   const active = el('div', 'active-filters');
   active.setAttribute('aria-label', t('적용 중인 결과 필터'));
   section.append(detailHeading(t('발견 항목'), ''));
-  if (findingTools.length) section.append(el('p', 'muted', t('치명적·높음 항목부터 검토하고, 후보는 실제 영향 여부를 먼저 확인하세요.')));
+  if (!executionMode.desktop && findingTools.length) section.append(el('p', 'muted', t('치명적·높음 항목부터 검토하고, 후보는 실제 영향 여부를 먼저 확인하세요.')));
   section.append(controls, active);
   const scroll = el('div', 'table-scroll');
   const table = el('table', 'finding-table');
@@ -1082,7 +1351,8 @@ function drawFindings(parent, run) {
   thead.setAttribute('role', 'rowgroup');
   const tr = document.createElement('tr');
   tr.setAttribute('role', 'row');
-  for (const heading of [t('발견 항목'), t('심각도')]) {
+  const order = executionMode.desktop ? inboxText('심각도 높은 순 ↓', 'Severity ↓') : t('심각도');
+  for (const heading of [t('발견 항목'), order]) {
     const th = el('th', '', heading);
     th.scope = 'col';
     th.setAttribute('role', 'columnheader');
@@ -1097,6 +1367,11 @@ function drawFindings(parent, run) {
   section.append(empty);
   parent.append(section);
   allFindings = sortFindingsBySeverity(run.findings);
+  // Keep the scanner's original title available for search in both languages.
+  searchableFindings = allFindings.map((finding, index) => ({
+    ...finding, index,
+    title: [finding.title, finding.vulnerabilityId, executionMode.desktop && inboxAdvisory(finding, findingPackage(finding))?.[0]].filter(Boolean).join(' '),
+  }));
   const apply = () => {
     active.replaceChildren();
     const conditions = [
@@ -1104,8 +1379,12 @@ function drawFindings(parent, run) {
     ].filter(([, value]) => value);
     for (const [label, value] of conditions) active.append(el('span', 'filter-chip', `${label}: ${value}`));
     active.hidden = reset.hidden = !conditions.length;
-    findingView = transitionFindingView(allFindings, findingView, { query: search.value, severity: severity.value, tool: toolSelect.value });
-    filteredFindings = filterFindings(allFindings, findingView);
+    findingView = transitionFindingView(searchableFindings, findingView, { query: search.value, severity: severity.value, tool: toolSelect.value });
+    filteredFindings = filterFindings(searchableFindings, findingView).map(({ index }) => allFindings[index]);
+    if (executionMode.desktop && wideResults() && findingView.selectedIndex === null && filteredFindings.length) {
+      findingView.selectedIndex = allFindings.indexOf(filteredFindings[(findingView.page - 1) * 100]);
+      setReading('preview');
+    }
     findingPage = findingView.page;
     drawFindingRows();
     drawEvidence();
@@ -1124,7 +1403,6 @@ function drawFindings(parent, run) {
 function drawRun(parent, run, artifact) {
   const result = el('div', 'run-result');
   const top = el('div', 'run-context');
-  if (executionMode.desktop) top.append(el('p', 'run-desktop-subtitle', t('발견 항목과 다음 조치를 확인하세요.')));
   const demo = run.projectKind === 'demo';
   const savedExample = executionMode.desktop && run.id === starterExampleId;
   if (demo || savedExample) {
@@ -1151,7 +1429,21 @@ function drawRun(parent, run, artifact) {
   const total = t('발견 항목 {v0}건', { v0: findings.length });
   const names = usedTools.map((tool) => toolName(tool.id)).filter(Boolean).join(', ');
   runSummary.append(heading, el('p', '', names && !executionMode.desktop ? `${names} · ${total}` : total));
-  overview.append(runSummary);
+  if (executionMode.desktop) {
+    $('workspace-title').textContent = !findings.length && run.status !== 'completed'
+      ? inboxText('검사를 완료하지 못했습니다', 'Scan incomplete')
+      : inboxText(`검토할 문제 ${findings.length}건`, `${findings.length} ${findings.length === 1 ? 'issue' : 'issues'} to review`);
+    const completed = selectedTools.filter((tool) => tool.status === 'completed').length;
+    const complete = run.status === 'completed' && selectedTools.length && completed === selectedTools.length;
+    const status = complete ? inboxText(`선택한 도구 ${completed}개 완료`, completed === 1 ? '1 selected tool completed' : `All ${completed} selected tools completed`) : t(runStatusLabel(run.status));
+    const stamp = el('strong', complete ? 'inbox-complete' : 'inbox-incomplete', status);
+    if (complete) stamp.prepend(inboxIcon('M22 12a10 10 0 1 1-20 0 10 10 0 1 1 20 0 M8 12l3 3 5-6'));
+    const date = new Date(run.endedAt || run.startedAt);
+    const time = Number.isFinite(date.getTime()) && date.toLocaleString(locale === 'ko' ? 'ko-KR' : 'en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+    const context = [complete && names, time].filter(Boolean).join('　·　');
+    overview.append(stamp);
+    if (context) overview.append(el('span', '', '·　' + context));
+  } else overview.append(runSummary);
   const counts = new Map();
   for (const finding of findings) {
     const severity = findingSeverity(finding);
@@ -1165,16 +1457,17 @@ function drawRun(parent, run, artifact) {
     item.append(el('span', '', severityName(severity)), el('strong', '', counts.get(severity)));
     severitySummary.append(item);
   }
-  if (counts.size) overview.append(severitySummary);
+  if (executionMode.desktop) $('inbox-severity').replaceChildren(...severitySummary.children);
+  else if (counts.size) overview.append(severitySummary);
   top.append(overview);
   if (executionMode.desktop) {
     const nextStep = run.status === 'failed'
       ? '검사를 완료하지 못했습니다. 검사 세부 정보를 확인한 뒤 연결과 폴더를 점검하고 다시 실행하세요.'
-      : findings.length ? '발견 항목을 열면 영향을 받는 패키지나 코드와 해결 방법을 볼 수 있습니다.'
+      : findings.length ? ''
         : run.status === 'completed' ? '검사한 범위에서 발견한 문제가 없습니다. 패키지가 업데이트되면 다시 검사하세요.' : '';
     if (nextStep) top.append(el('p', 'scan-result-advice', t(nextStep)));
   }
-  if (executionMode.desktop && selectedTools.length) {
+  if (executionMode.desktop && selectedTools.length && (run.status !== 'completed' || selectedTools.some((tool) => tool.status !== 'completed'))) {
     const coverage = el('ul', 'run-tool-coverage');
     coverage.setAttribute('aria-label', t('도구 실행 범위'));
     for (const tool of selectedTools) {
@@ -1203,7 +1496,7 @@ function drawRun(parent, run, artifact) {
   top.append(metadata);
   result.append(top);
   parent.append(result);
-  drawFindings(result, run);
+  if (!executionMode.desktop || findings.length) drawFindings(result, run);
 }
 function comparisonTable(parent, entries, page, onPage) {
   const info = pageItems(entries ?? [], page, 100);
@@ -1333,6 +1626,7 @@ async function selectArtifact(id, { projectKind } = {}) {
   dependencyListPage = 1;
   dependencyRelationPage = { incoming: 1, outgoing: 1 };
   dependencyListOpen = false;
+  dependencyZoom = undefined;
   dependencyDetailOpen = { incoming: false, outgoing: false, vulnerabilities: false };
   reportedPackagesOpen = false;
   savedComparison = null;
@@ -1362,11 +1656,10 @@ async function selectArtifact(id, { projectKind } = {}) {
       chromeMessage('workspace-title', executionMode.desktop ? '검토할 문제' : '보안 받은편지함');
       drawRun(parent, activeRun, artifact);
       updateReportedPackages();
-      if (allFindings.length && (executionMode.desktop ? wideResults() : window.matchMedia('(min-width: 1121px)').matches)) {
-        findingView = transitionFindingView(allFindings, findingView, { selectedIndex: 0 });
+      if (allFindings.length && !executionMode.desktop && window.matchMedia('(min-width: 1121px)').matches) {
+        findingView = transitionFindingView(searchableFindings, findingView, { selectedIndex: 0 });
         drawFindingRows();
         drawEvidence();
-        if (executionMode.desktop) setReading('preview');
       }
       chromeMessage('live-status', '{v0} 검사 결과를 표시했습니다.', () => ({ v0: projectName(run) }));
     } else if (artifact.kind === 'comparison' && value.comparison) {
@@ -1424,6 +1717,7 @@ async function compareSelected() {
 }
 
 function applyLanguage() {
+  drawDesktopBar();
   document.documentElement.lang = locale;
   document.title = t('Security Scan Hub / 개발자 워크벤치');
   for (const [id, { key, values }] of chromeMessages) $(id).textContent = t(key, typeof values === 'function' ? values() : values);
@@ -1433,7 +1727,7 @@ function applyLanguage() {
 }
 $('language-select').addEventListener('change', () => {
   locale = $('language-select').value === 'en' ? 'en' : 'ko';
-  findingView = transitionFindingView(allFindings, findingView, { locale });
+  findingView = transitionFindingView(searchableFindings, findingView, { locale });
   const reading = desk().dataset.reading;
   const scroll = window.scrollY;
   const savedPage = $('detail-content').dataset.comparisonPage;
@@ -1471,7 +1765,7 @@ $('evidence-back').addEventListener('click', () => {
   }
   setReading('list');
   if (executionMode.desktop) {
-    findingView = transitionFindingView(allFindings, findingView, { selectedIndex: null });
+    findingView = transitionFindingView(searchableFindings, findingView, { selectedIndex: null });
     drawFindingRows();
     drawEvidence();
   }
@@ -1502,6 +1796,11 @@ $('desktop-nav-results').addEventListener('click', () => {
   showDesktopResults({ fresh: document.body.dataset.desktopResults === 'fresh' });
   focusResults();
 });
+for (const id of ['desktop-nav-tools', 'desktop-ready-badge']) $(id).addEventListener('click', () => {
+  setDesktopView('tools');
+  $('tools-page-title')?.focus();
+});
+$('map-history').addEventListener('click', () => loadDesktopHistory({ focus: true }));
 $('desktop-nav-dependencies').addEventListener('click', showDesktopDependencies);
 $('desktop-new-scan').addEventListener('click', () => showDesktopScan());
 for (const id of ['desktop-saved-results', 'desktop-results-history']) $(id).addEventListener('click', () => loadDesktopHistory({ focus: true }));
@@ -1524,4 +1823,7 @@ window.addEventListener('hashchange', () => {
 executionView = initializeExecutionView({ document, window, getLocale: () => locale, applyCatalog: applyExecutionCatalog, onModeChange: updateExecutionMode });
 applyLanguage();
 drawEvidence();
-void loadNativeSavedView();
+void loadNativeSavedView().then(async () => {
+  if (executionMode.desktop && await executionView.hasSavedRuns() && !nativeSavedView()
+    && document.body.dataset.desktopView === 'scan' && !selectedId) await loadDesktopHistory();
+});

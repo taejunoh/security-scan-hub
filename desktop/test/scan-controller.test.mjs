@@ -48,7 +48,24 @@ async function fixture(t, options = {}) {
   return { host, root, target, runs, scans, setChoice: (value) => { chosen = value; } };
 }
 
-test('the native picker is the only source of a target, and state contains no executable or absolute path', async (t) => {
+test('native drops validate the project, protect report folders and never start scans', async (t) => {
+  const { host, target, runs, scans } = await fixture(t);
+  assert.equal((await host.getState()).hasHistory, undefined);
+  await mkdir(join(runs, 'previous-scan'));
+  assert.equal((await host.getState()).hasHistory, true);
+  assert.equal(host.dropFolder('relative').error.code, 'invalid_request');
+  assert.equal((await host.dropFolder(runs)).error.code, 'target_unavailable');
+  assert.equal((await host.dropFolder(target, () => false)).error.code, 'forbidden');
+  await writeFile(join(target, 'package-lock.json'), '{}');
+  const state = await host.dropFolder(target);
+  assert.equal(state.folderLabel, 'chosen');
+  assert.equal(state.projectGuidance.status, 'recognized');
+  assert.equal(state.job, null);
+  assert.equal(JSON.stringify(state).includes(target), false);
+  assert.equal(scans.length, 0);
+});
+
+test('the native picker selects a target and state contains no executable or absolute path', async (t) => {
   const { host, target, scans } = await fixture(t);
   assert.deepEqual(await host.startScan({ toolIds: ['osv'], aiConsent: false }), { error: { code: 'target_not_found' } });
   const state = await host.chooseFolder();
@@ -119,6 +136,7 @@ test('the staged example runs only the bundled scanner and retains its kind acro
   const state = await host.chooseDemo();
   assert.equal(state.projectKind, 'demo');
   assert.deepEqual(state.projectGuidance, { status: 'recognized', examples: ['package-lock.json'] });
+  assert.deepEqual(state.inventory.map(tool => tool.id), ['osv', 'open-code-review', 'codex-security']);
   assert.deepEqual(state.tools.filter(tool => tool.selectable).map(tool => tool.id), ['osv']);
   assert.ok(!JSON.stringify(state).includes(root));
   for (const request of [

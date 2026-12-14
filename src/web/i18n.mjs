@@ -1,8 +1,20 @@
 // Explicit local app copy; saved source fields are rendered verbatim.
 export const messages = Object.freeze({
   ko: Object.freeze({
+  "검사 도구": "검사 도구",
+  "어떤 프로젝트를 검사할까요?": "어떤 프로젝트를 검사할까요?",
+  "앱이나 웹사이트를 만들 때 사용한 코드 폴더에서 알려진 보안 문제를 찾습니다.": "앱이나 웹사이트를 만들 때 사용한 코드 폴더에서 알려진 보안 문제를 찾습니다.",
+  "코드 폴더를 여기에 놓으세요": "코드 폴더를 여기에 놓으세요",
+  "ZIP 파일이라면 압축을 푼 뒤 코드가 들어 있는 폴더를 선택하세요.": "ZIP 파일이라면 압축을 푼 뒤 코드가 들어 있는 폴더를 선택하세요.",
+  "어떤 폴더를 선택하나요?": "어떤 폴더를 선택하나요?",
+  "아직 프로젝트가 없으신가요?": "아직 프로젝트가 없으신가요?",
+  "앱에 포함된 예제로 검사부터 조치 방법까지 살펴보세요.": "앱에 포함된 예제로 검사부터 조치 방법까지 살펴보세요.",
+  "최근 검사": "최근 검사",
+  "기록 전체 보기": "기록 전체 보기",
+  "의존성 지도를 보려면 npm 잠금 파일이 있는 프로젝트를 검사하거나 저장된 검사 결과를 여세요.": "의존성 지도를 보려면 npm 잠금 파일이 있는 프로젝트를 검사하거나 저장된 검사 결과를 여세요.",
+
   "주요 메뉴": "주요 메뉴",
-  "Dependency Map": "의존성 관계도",
+  "Dependency Map": "의존성 지도",
   "Dependency Map scope": "프로젝트 루트의 npm package-lock.json 또는 npm-shrinkwrap.json에 기록된 의존 관계입니다. 실제 설치 상태와 다를 수 있습니다. 지원 범위는 npm lock v2와 v3입니다.",
   "Dependency graph complete": "의존성 관계 기록 완료",
   "Graph count: {v0} packages · {v1} relationships · {v2}": "패키지 {v0}개 · 관계 {v1}개 · {v2}",
@@ -29,9 +41,9 @@ export const messages = Object.freeze({
   "Relationship scope": "관계 범위",
   "All relationships": "모든 관계",
   "Direct dependencies": "직접 의존성",
-  "Transitive dependencies": "전이 의존성",
+  "Transitive dependencies": "간접 의존성",
   "Direct dependency": "직접 의존성",
-  "Transitive dependency": "전이 의존성",
+  "Transitive dependency": "간접 의존성",
   "Workspace dependency": "워크스페이스 연결",
   "Peer dependency": "피어 의존성",
   "Dependency relationship": "일반 의존성",
@@ -503,6 +515,18 @@ export const messages = Object.freeze({
   "읽는 동안 아티팩트가 변경되었습니다.": "읽는 동안 아티팩트가 변경되었습니다."
 }),
   en: Object.freeze({
+  "검사 도구": "Tools",
+  "어떤 프로젝트를 검사할까요?": "Which project would you like to scan?",
+  "앱이나 웹사이트를 만들 때 사용한 코드 폴더에서 알려진 보안 문제를 찾습니다.": "Check the source folder of your app or website for known security issues.",
+  "코드 폴더를 여기에 놓으세요": "Drop your project folder here",
+  "ZIP 파일이라면 압축을 푼 뒤 코드가 들어 있는 폴더를 선택하세요.": "If you have a ZIP file, extract it first and choose the folder with your code.",
+  "어떤 폴더를 선택하나요?": "Which folder should I choose?",
+  "아직 프로젝트가 없으신가요?": "No project yet?",
+  "앱에 포함된 예제로 검사부터 조치 방법까지 살펴보세요.": "Try the included example to see a scan and recommended fixes.",
+  "최근 검사": "Recent scans",
+  "기록 전체 보기": "View all scans",
+  "의존성 지도를 보려면 npm 잠금 파일이 있는 프로젝트를 검사하거나 저장된 검사 결과를 여세요.": "Scan a project with an npm lockfile or open a saved scan to view its dependency map.",
+
   "주요 메뉴": "Main navigation",
   "Dependency Map": "Dependency Map",
   "Dependency Map scope": "Dependency relationships recorded in the project-root npm package-lock.json or npm-shrinkwrap.json; they may differ from installed state. Supported lockfile versions are npm v2 and v3.",

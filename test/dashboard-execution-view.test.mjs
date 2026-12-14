@@ -123,6 +123,16 @@ const nativeHarness = (overrides = {}) => {
   return { ...h, calls, node: id => h.nodes.get(id) };
 };
 
+test('the Home picker opens the review without starting a scan or requiring the guide', async () => {
+  const h = nativeHarness({ chooseFolder: () => desktopState({ folderLabel: 'my-app', projectKind: 'folder' }) });
+  await h.settle();
+  await h.node('desktop-pick-now').emit('click');
+  assert.deepEqual(h.calls, [['getState'], ['chooseFolder']]);
+  assert.equal(h.node('desktop-review').hidden, false);
+  assert.equal(h.node('desktop-folder').textContent, 'my-app');
+  assert.equal(h.node('execution-start').disabled, false);
+});
+
 test('first launch offers two routes before exposing folder, history or tool choices', async () => {
   const h = nativeHarness({
     chooseDemo: () => desktopState(),

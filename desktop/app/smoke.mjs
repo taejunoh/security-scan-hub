@@ -77,7 +77,7 @@ export async function runPackagedSmoke({ directory, window, controller, actions,
       const { language, selection, title, heading, welcomeHeading } = english.document;
       const preserved = english.native === expected && changed.native === expected && language === 'en' && selection === 'en'
         && title === 'Security Scan Hub / Developer Workbench' && heading === 'Security Scan Hub'
-        && welcomeHeading === 'Check your app';
+        && welcomeHeading === 'Which project would you like to scan?';
       return { expected, afterLanguage: english.native, afterDocumentTitle: changed.native, englishDocument: english.document, preserved };
     };
     await waitFor(() => invoke(`document.body.dataset.desktopView === 'scan'
@@ -93,7 +93,7 @@ export async function runPackagedSmoke({ directory, window, controller, actions,
     summary.checks.securityPreferences = preferences.sandbox === true && preferences.contextIsolation === true
       && preferences.nodeIntegration === false && preferences.webSecurity === true
       && !rendererPrivileges.nodeExposed && !rendererPrivileges.ipcExposed
-      && rendererPrivileges.bridge.join(',') === 'cancelScan,chooseConfig,chooseDemo,chooseFolder,chooseNode,getJob,getState,openSetup,refreshResults,startScan';
+      && rendererPrivileges.bridge.join(',') === 'cancelScan,chooseConfig,chooseDemo,chooseDroppedFolder,chooseFolder,chooseNode,getJob,getState,openSetup,refreshResults,startScan';
     const count = renderer.catalog.artifacts.filter((item) => item.state === 'ready').length;
     summary.renderer = { domContentLoaded: domLoaded(), catalogCount: count };
     summary.checks.rendererLoad = domLoaded() && ['interactive', 'complete'].includes(renderer.readyState);
@@ -103,9 +103,10 @@ export async function runPackagedSmoke({ directory, window, controller, actions,
     summary.checks.rendererLoad &&= summary.nativeTitles.welcome.preserved;
     window.focus();
     const initialProject = await invoke('window.secHubDesktop.getState()');
+    const dropWithoutFile = await invoke('window.secHubDesktop.chooseDroppedFolder("/arbitrary")', true);
     const demoWithoutGesture = await invoke('window.secHubDesktop.chooseDemo()');
     const welcome = await invoke(`({
-      own: document.getElementById('desktop-own-route').textContent.trim(),
+      own: document.getElementById('desktop-pick-now').textContent.trim(),
       example: document.getElementById('desktop-example-route').textContent.trim(),
       results: document.getElementById('desktop-nav-results').textContent.trim(),
       homeActive: document.getElementById('desktop-nav-home').getAttribute('aria-current') === 'page',
@@ -117,12 +118,40 @@ export async function runPackagedSmoke({ directory, window, controller, actions,
       ...welcome, renderedCatalogRows: renderer.rows, projectKind: initialProject.projectKind,
       initialJob: initialProject.job, demoWithoutGesture: demoWithoutGesture.error?.code,
     };
-    summary.checks.firstUse = welcome.own === 'Scan my app' && welcome.example === 'Try an example'
+    summary.checks.firstUse = welcome.own === 'Choose folder' && welcome.example === 'Try an example'
       && welcome.results === 'Scan results' && welcome.homeActive && welcome.resultsNavVisible
-      && welcome.dependenciesHidden && !welcome.resultsVisible && renderer.rows === 0
+      && dropWithoutFile.error?.code === 'target_unavailable' && !welcome.dependenciesHidden && !welcome.resultsVisible && renderer.rows === 0
       && initialProject.projectKind === null && initialProject.job === null && demoWithoutGesture.error?.code === 'forbidden';
     if (!summary.checks.firstUse) throw Error('first_use_welcome_mismatch');
 
+    // Capture only the isolated test profile, before opening any user-selected files.
+    const checkScreen = async (screen, selector) => {
+      for (const language of ['ko', 'en']) {
+        const layout = await invoke(`(async () => {
+          const picker = document.getElementById('language-select');
+          picker.value = '${language}';
+          picker.dispatchEvent(new Event('change', { bubbles: true }));
+          window.scrollTo(0, 0);
+          await document.fonts.ready;
+          await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+          const item = document.querySelector('${selector}');
+          return { lang: document.documentElement.lang, width: innerWidth, content: document.documentElement.scrollWidth,
+            visible: Boolean(item?.getClientRects().length), tools: document.querySelectorAll('.tools-row').length };
+        })()`);
+        if (layout.lang !== language || !layout.visible || layout.content > layout.width || (screen === 'tools' && layout.tools !== 7)) {
+          throw Error(`layout_${screen}_${language}_${JSON.stringify(layout)}`);
+        }
+        if (process.env.SEC_HUB_UI_SCREENSHOTS === '1') {
+          const image = await window.webContents.capturePage();
+          if (image.isEmpty()) throw Error('empty_capture');
+          await fs.writeFile(path.join(directory, `ui-${screen}-${language}.png`), image.toPNG(), { flag: 'wx' });
+        }
+      }
+    };
+    await checkScreen('home', '#desktop-pick-now');
+    await click('desktop-nav-tools');
+    await checkScreen('tools', '#tools-page-title');
+    await click('desktop-nav-home');
     await click('desktop-example-route');
     await waitFor(() => invoke(`!document.getElementById('desktop-review').hidden
       && !document.getElementById('desktop-demo-note').hidden
@@ -159,12 +188,14 @@ export async function runPackagedSmoke({ directory, window, controller, actions,
     const lodash = demoGraph?.nodes?.find(({ name }) => name === 'lodash');
     const graphRecorded = demoGraph?.status === 'complete' && lodash?.version === '4.17.20'
       && demoGraph.edges?.some(({ from, to }) => from === '.' && to === lodash.id);
+    await checkScreen('results', '.inbox-advice');
     await click('desktop-nav-dependencies');
     const graphVisible = await waitFor(() => invoke(`(() => {
       const panel = document.querySelector('#desktop-dependencies');
       return Boolean(panel?.getClientRects().length && panel.textContent.includes('lodash')
         && panel.querySelector('.dependency-graph .dependency-node'));
     })()`), 5000, 'demo_dependency_graph_missing');
+    await checkScreen('map', '.dependency-node');
     await click('desktop-nav-results');
     const outsideDemoStatus = (await fetch(new URL(`api/artifacts/${demoArtifact.id}`, controller.current.url))).status;
     await invoke("document.querySelector('.scan-result-example button').click()", true);
