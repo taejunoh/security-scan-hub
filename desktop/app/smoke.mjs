@@ -127,7 +127,7 @@ export async function runPackagedSmoke({ directory, window, controller, actions,
     if (!summary.checks.firstUse) throw Error('first_use_welcome_mismatch');
 
     // Capture only the isolated test profile, before opening any user-selected files.
-    const checkScreen = async (screen, selector) => {
+    const checkScreen = async (screen, selector, labels) => {
       for (const language of ['ko', 'en']) {
         const layout = await invoke(`(async () => {
           const picker = document.getElementById('language-select');
@@ -138,21 +138,23 @@ export async function runPackagedSmoke({ directory, window, controller, actions,
           await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
           const item = document.querySelector('${selector}');
           return { lang: document.documentElement.lang, width: innerWidth, content: document.documentElement.scrollWidth,
-            visible: Boolean(item?.getClientRects().length), tools: document.querySelectorAll('.tools-row').length };
+            label: item?.textContent.trim(), visible: Boolean(item?.getClientRects().length), tools: document.querySelectorAll('.tools-row').length };
         })()`);
-        if (layout.lang !== language || !layout.visible || layout.content > layout.width || (screen === 'tools' && layout.tools !== 7)) {
+        if (layout.lang !== language || layout.label !== labels[language] || !layout.visible || layout.content > layout.width || (screen === 'tools' && layout.tools !== 7)) {
           throw Error(`layout_${screen}_${language}_${JSON.stringify(layout)}`);
         }
         if (process.env.SEC_HUB_UI_SCREENSHOTS === '1') {
+          // Chromium may still be compositing the previous language on Windows.
+          await new Promise(resolve => setTimeout(resolve, 400));
           const image = await window.webContents.capturePage();
           if (image.isEmpty()) throw Error('empty_capture');
           await fs.writeFile(path.join(directory, `ui-${screen}-${language}.png`), image.toPNG(), { flag: 'wx' });
         }
       }
     };
-    await checkScreen('home', '#desktop-pick-now');
+    await checkScreen('home', '#desktop-pick-now', { ko: '폴더 선택', en: 'Choose folder' });
     await click('desktop-nav-tools');
-    await checkScreen('tools', '#tools-page-title');
+    await checkScreen('tools', '#tools-page-title', { ko: '검사 도구', en: 'Scan tools' });
     await click('desktop-nav-home');
     await click('desktop-example-route');
     await waitFor(() => invoke(`!document.getElementById('desktop-review').hidden
@@ -190,14 +192,14 @@ export async function runPackagedSmoke({ directory, window, controller, actions,
     const lodash = demoGraph?.nodes?.find(({ name }) => name === 'lodash');
     const graphRecorded = demoGraph?.status === 'complete' && lodash?.version === '4.17.20'
       && demoGraph.edges?.some(({ from, to }) => from === '.' && to === lodash.id);
-    await checkScreen('results', '.inbox-advice');
+    await checkScreen('results', '.inbox-advice .evidence-view-guidance', { ko: '먼저 할 일', en: 'What to do first' });
     await click('desktop-nav-dependencies');
     const graphVisible = await waitFor(() => invoke(`(() => {
       const panel = document.querySelector('#desktop-dependencies');
       return Boolean(panel?.getClientRects().length && panel.textContent.includes('lodash')
         && panel.querySelector('.dependency-graph .dependency-node'));
     })()`), 5000, 'demo_dependency_graph_missing');
-    await checkScreen('map', '.dependency-node');
+    await checkScreen('map', '#desktop-dependencies-title', { ko: '의존성 지도', en: 'Dependency Map' });
     await click('desktop-nav-results');
     const outsideDemoStatus = (await fetch(new URL(`api/artifacts/${demoArtifact.id}`, controller.current.url))).status;
     await invoke("document.querySelector('.scan-result-example button').click()", true);
