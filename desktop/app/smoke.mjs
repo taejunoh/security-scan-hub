@@ -103,8 +103,10 @@ export async function runPackagedSmoke({ directory, window, controller, actions,
     summary.checks.rendererLoad &&= summary.nativeTitles.welcome.preserved;
     window.focus();
     const initialProject = await invoke('window.secHubDesktop.getState()');
-    const dropWithoutFile = await invoke('window.secHubDesktop.chooseDroppedFolder("/arbitrary")', true);
+    // Simulated gestures leave transient activation on subsequent script calls.
+    // Check both rejections before performing any user-activated actions.
     const demoWithoutGesture = await invoke('window.secHubDesktop.chooseDemo()');
+    const dropWithoutFile = await invoke('window.secHubDesktop.chooseDroppedFolder("/arbitrary")');
     const welcome = await invoke(`({
       own: document.getElementById('desktop-pick-now').textContent.trim(),
       example: document.getElementById('desktop-example-route').textContent.trim(),
@@ -116,7 +118,7 @@ export async function runPackagedSmoke({ directory, window, controller, actions,
     })`);
     summary.firstUse = {
       ...welcome, renderedCatalogRows: renderer.rows, projectKind: initialProject.projectKind,
-      initialJob: initialProject.job, demoWithoutGesture: demoWithoutGesture.error?.code,
+      initialJob: initialProject.job, dropWithoutFile: dropWithoutFile.error?.code, demoWithoutGesture: demoWithoutGesture.error?.code,
     };
     summary.checks.firstUse = welcome.own === 'Choose folder' && welcome.example === 'Try an example'
       && welcome.results === 'Scan results' && welcome.homeActive && welcome.resultsNavVisible
