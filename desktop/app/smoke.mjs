@@ -43,6 +43,34 @@ export async function runPackagedSmoke({ directory, window, controller, actions,
     const preferences = window.webContents.getLastWebPreferences();
     summary.webPreferences = { sandbox: preferences.sandbox, contextIsolation: preferences.contextIsolation, nodeIntegration: preferences.nodeIntegration, webSecurity: preferences.webSecurity };
     const invoke = (source, gesture = false) => window.webContents.executeJavaScript(source, gesture);
+    if (process.env.SEC_HUB_FFMPEG_MARKER) {
+      // FFmpeg is delay-loaded on Windows. Decode known PCM data without
+      // playback, network access, a microphone or sandbox changes.
+      summary.recipientAudio = await bounded(invoke(`(async () => {
+        const wav = new ArrayBuffer(44 + 1600);
+        const view = new DataView(wav);
+        const label = (offset, word) => new Uint8Array(wav, offset, 4).set(new TextEncoder().encode(word));
+        label(0, 'RIFF');
+        view.setUint32(4, wav.byteLength - 8, true);
+        label(8, 'WAVE');
+        label(12, 'fmt ');
+        view.setUint32(16, 16, true);
+        view.setUint16(20, 1, true);
+        view.setUint16(22, 1, true);
+        view.setUint32(24, 8000, true);
+        view.setUint32(28, 16000, true);
+        view.setUint16(32, 2, true);
+        view.setUint16(34, 16, true);
+        label(36, 'data');
+        view.setUint32(40, 1600, true);
+        for (let i = 0; i < 800; i++) view.setInt16(44 + 2 * i, (i % 32 - 16) * 512, true);
+        const context = new OfflineAudioContext(1, 800, 8000);
+        const audio = await context.decodeAudioData(wav);
+        return audio.sampleRate === 8000 && audio.numberOfChannels === 1 && audio.length === 800
+          && audio.getChannelData(0).every((sample, i) => Math.abs(sample - (i % 32 - 16) / 64) < 0.0001);
+      })()`), 15000, 'recipient_audio_timeout');
+      if (!summary.recipientAudio) throw Error('recipient_pcm_mismatch');
+    }
     const waitFor = async (read, ms, code) => {
       const deadline = Date.now() + ms;
       while (Date.now() < deadline) {
@@ -156,6 +184,9 @@ export async function runPackagedSmoke({ directory, window, controller, actions,
     await click('desktop-nav-tools');
     await checkScreen('tools', '#tools-page-title', { ko: '검사 도구', en: 'Scan tools' });
     await click('desktop-nav-home');
+    // Tool navigation may outlast foreground activation on a hosted desktop.
+    window.focus();
+    await waitFor(() => window.isFocused(), 5000, 'demo_window_unfocused');
     await click('desktop-example-route');
     await waitFor(() => invoke(`!document.getElementById('desktop-review').hidden
       && !document.getElementById('desktop-demo-note').hidden
@@ -404,6 +435,13 @@ export async function runPackagedSmoke({ directory, window, controller, actions,
     const [exitCode] = await bounded(Promise.all([secondaryExit, secondEvent]), 12_000, 'secondary_instance_timeout');
     summary.checks.singleInstance = exitCode === 0 && summary.secondary.signal === null;
   } catch (error) {
+    if (error?.message === 'demo_review_unavailable') {
+      summary.demoDiagnostics = { focused: window.isFocused(), ...await window.webContents.executeJavaScript(`(async () => {
+        const state = await window.secHubDesktop.getState();
+        return { prepared: state.projectKind === 'demo', ready: state.tools?.some(tool => tool.id === 'osv' && tool.selectable),
+          review: !document.getElementById('desktop-review').hidden };
+      })()`).catch(() => ({})) };
+    }
     summary.error = typeof error?.message === 'string' && /^[a-z_]+$/.test(error.message) ? error.message : 'packaged_runtime_self_test_failed';
   } finally {
     try { await stopSecondary(secondary, secondaryExit); }

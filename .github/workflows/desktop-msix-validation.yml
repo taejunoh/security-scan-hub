@@ -96,6 +96,9 @@ jobs:
             --display-name 'Security Scan Hub CI' `
             --version $msixVersion
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
       - name: Sign temporarily, install, register in Start and verify scan and report
         shell: powershell
         run: |
@@ -114,4 +117,4 @@ jobs:
             -ExpectedName 'SecurityScanHub.CI' `
             -ExpectedPublisher 'CN=Security Scan Hub CI' `
             -ExpectedPublisherDisplayName 'Security Scan Hub CI' `
-            -RepositoryRoot $env:GITHUB_WORKSPACE
+            -RepositoryRoot $env:GITHUB_WORKSPACE -VerifyRecipientCopy

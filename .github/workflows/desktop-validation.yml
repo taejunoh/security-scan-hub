@@ -22,7 +22,7 @@ jobs:
             arch: arm64
           - runner: macos-15-intel
             arch: x64
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -52,10 +52,18 @@ jobs:
         run: |
           node desktop/smoke.mjs --executable "$RUNNER_TEMP/sec-hub-desktop-build/package/Security Scan Hub.app" --out "$RUNNER_TEMP/sec-hub-desktop-evidence/smoke" 2>&1 | tee "$RUNNER_TEMP/sec-hub-desktop-evidence/smoke.log"
 
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Rebuild from source and test a recipient-owned copy
+        shell: bash
+        run: |
+          python3 scripts/verify-recipient.py "$RUNNER_TEMP"/sec-hub-desktop-build/*.manifest.json "$RUNNER_TEMP/relink" --cache "$RUNNER_TEMP/source-cache"
+
   windows:
     name: Saved-results viewer / Windows x64
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -139,3 +147,15 @@ jobs:
             }
           }
           exit $smokeExit
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: '3.12'
+      - name: Rebuild from source and test a recipient-owned copy
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem -LiteralPath "$env:RUNNER_TEMP/sec-hub-desktop-build" -Filter '*.manifest.json' -File)
+          if ($files.Count -ne 1) { throw 'Expected one desktop manifest' }
+          $env:TEMP = (Resolve-Path (Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Temp')).ProviderPath
+          $env:TMP = $env:TEMP
+          python scripts/verify-recipient.py $files[0].FullName "$env:RUNNER_TEMP/relink" --cache "$env:RUNNER_TEMP/source-cache"
+          exit $LASTEXITCODE

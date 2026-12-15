@@ -1,5 +1,12 @@
 # Desktop license checks
 
+For each new build, run the [recipient replay](FFMPEG-SOURCE.md) and review
+[the terms for each distribution channel](LGPL-RECIPIENT-RIGHTS.md).
+Check the hashes of the delivered app and its matching source companion
+after downloading both from the recipient's actual access point. A successful
+local replay cannot lift the distribution hold.
+
+
 Desktop distribution remains paused. Run these commands from the repository
 root using Node 22 or newer. They work offline and do not upload files.
 

@@ -5,7 +5,8 @@ param(
   [Parameter(Mandatory = $true)][string]$ExpectedName,
   [Parameter(Mandatory = $true)][string]$ExpectedPublisher,
   [Parameter(Mandatory = $true)][string]$ExpectedPublisherDisplayName,
-  [Parameter(Mandatory = $true)][string]$RepositoryRoot
+  [Parameter(Mandatory = $true)][string]$RepositoryRoot,
+  [switch]$VerifyRecipientCopy
 )
 
 $ErrorActionPreference = 'Stop'
@@ -155,6 +156,19 @@ try {
       [System.Net.IPAddress]::NetworkToHostOrder([BitConverter]::ToInt32($screenshotBytes, 16)) -lt 1366 -or
       [System.Net.IPAddress]::NetworkToHostOrder([BitConverter]::ToInt32($screenshotBytes, 20)) -lt 768) {
     throw 'The Store listing screenshot is not a valid PNG with the required minimum dimensions'
+  }
+
+  if ($VerifyRecipientCopy) {
+    if ($ExpectedName -cne 'SecurityScanHub.CI' -or $ExpectedPublisher -cne 'CN=Security Scan Hub CI') {
+      throw 'Recipient smoke requires our disposable test identity'
+    }
+    $build = Join-Path $env:RUNNER_TEMP 'sec-hub-msix-build/desktop'
+    $files = @(Get-ChildItem -LiteralPath $build -Filter '*.manifest.json' -File)
+    if ($files.Count -ne 1) { throw 'Expected one desktop manifest' }
+    & python "$RepositoryRoot/scripts/verify-recipient.py" $files[0].FullName `
+      "$env:RUNNER_TEMP/relink" --cache "$env:RUNNER_TEMP/source-cache" `
+      --test-install $installedPackage.InstallLocation --test-msix $msix
+    if ($LASTEXITCODE -ne 0) { throw 'Recipient copy failed' }
   }
 
   [pscustomobject]@{

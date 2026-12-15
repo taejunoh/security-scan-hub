@@ -15,7 +15,13 @@
     "docs/notices/SHA256SUMS.txt": "e97a9ef8917698453c755f468e22cb810e7f9c4be8367494e9482b53af985d53",
     "docs/notices/security-scan-hub-interim-desktop-notices.zip": "2ff5085f7fc19d9ecc829a6f0581281042ede4e379a2023af27dcba7badeb050",
     "desktop/licenses/COPYING.LGPLv2.1.txt": "246041b6ecf9bc32d718a62c57877c78b5eb397b6467e74ed7ae2626ab189c30",
-    "desktop/licenses/FFmpeg.txt": "7e249fb8f77eccafd399c6663178c1a31e6fee7660fc7f62a7c6ec1546f7bd70"
+    "desktop/licenses/FFmpeg.txt": "7e249fb8f77eccafd399c6663178c1a31e6fee7660fc7f62a7c6ec1546f7bd70",
+    "docs/LGPL-RECIPIENT-RIGHTS.md": "3ef488186165bc7064a5b69ffccf888887722af3c16d4750d8c43e533b5b7a4c",
+    "docs/FFMPEG-SOURCE.md": "d3f34d9dd2fa32ca6502fc2324801a1eeebed4662228f33aa693484d0cb452f6",
+    "scripts/ffmpeg-rebuild/build.py": "ba5ec05e1405d75c9c9fa0a53520c32466e2b8e104eb33e228d63b61384cf41a",
+    "scripts/ffmpeg-rebuild/marker.c": "12e34a771d9092c74289e912c3743e36117f6b9206e79240cb25c3490e808df3",
+    "scripts/recipient-kit.py": "839f1b90ce10b80e6be4b3424b5d70106f20f85f26f847f99c81dca0b0ed7399",
+    "scripts/verify-recipient.py": "ca294200bba7c361fae498d5e19dbbb4244d74071fa7b4c8a9ec22e62f3e6072"
   },
   "electronLicense": "5154e165bd6c2cc0cfbcd8916498c7abab0497923bafcd5cb07673fe8480087d",
   "chromiumCredits": {
