@@ -143,7 +143,7 @@ async function run(command, args, { cwd = repository, quiet = false } = {}) {
     child.on('close', code => code === 0 ? resolve({ stdout, stderr }) : reject(new Error(`${command} exited ${code}: ${stderr.slice(-4000)}`)));
   });
 }
-async function inventory(root, relative = '') {
+export async function inventory(root, relative = '') {
   const files = [];
   for (const name of (await readdir(path.join(root, relative))).sort()) {
     const rel = path.join(relative, name); const filename = path.join(root, rel); const info = await lstat(filename);

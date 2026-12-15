@@ -1,0 +1,28 @@
+name: Source and distribution checks
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  source-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          package-manager-cache: false
+      - name: Check tracked files and reviewed workflows
+        run: |
+          python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'
+          python3 scripts/source-only.py
+          python3 scripts/test-source-only.py
+      - name: Check license baseline and private archive recovery
+        run: |
+          node scripts/check-release-compliance.mjs
+          node --test desktop/test/private-archive.test.mjs desktop/test/release-compliance.test.mjs

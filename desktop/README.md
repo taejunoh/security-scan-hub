@@ -127,18 +127,15 @@ targets.
 
 ### Preserve a future Store submission
 
-Desktop distribution is paused. Keep the repository variable
-`DESKTOP_STORE_SUBMISSIONS` unset during the hold. Native CI uses its disposable
-identity. Enable Store candidate output only after release approval.
+Desktop distribution is paused. GitHub workflows use disposable builds
+and upload no packages. Store identity inputs and candidate uploads have
+been removed. Keep release artifacts and supporting records on a private
+host. See [release checks](../docs/RELEASE-COMPLIANCE.md) and
+[private archiving and recovery](../docs/PRIVATE-ARCHIVE.md).
 
-When approved, obtain the unsigned MSIX and its `msix-identity.json` from the
-same CI run. The build unpacks the finished MSIX and compares its payload and
-manifest with the staged files. The desktop ZIP build also checks its required
-notices after fresh extraction.
-
-Before opening the Partner Center upload form, run the following on a POSIX
-host with Python 3.11 or later. Use an existing private directory owned by you
-with mode 0700, outside the repository and public or shared storage.
+For an unsigned Store upload with its original verified build record,
+use Python 3.11+ on a trusted POSIX host. Supply the actual filename
+and an existing owner-only directory (0700) outside Git and cloud sync.
 
 ```sh
 python3 desktop/msix/archive.py \
@@ -148,11 +145,9 @@ python3 desktop/msix/archive.py \
   --run-url https://github.com/taejunoh/security-scan-hub/actions/runs/RUN_ID
 ```
 
-Supply the original generated filename. Upload the private copy printed by the
-command. The command reads back its manifest and SHA-256, preserves the build
-record, and refuses to overwrite an existing archive. Save the Partner Center
-submission ID and confirmation alongside `custody.json`. Keep any Store-signed
-package and its checksum alongside the evidence as a separate file.
+Save the printed receipt digest separately and verify a restore before
+any future submission. Keep later Partner Center confirmations and
+Store-signed copies separate from the sealed archive.
 
 **File → Show recent scans** opens reports saved by this app. **Open saved
 view in browser** opens the example or an explicitly opened saved-results

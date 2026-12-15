@@ -1,0 +1,4 @@
+#!/bin/sh
+set -eu
+python3 scripts/source-only.py --pre-push
+node scripts/check-release-compliance.mjs

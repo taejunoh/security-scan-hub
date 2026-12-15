@@ -1,16 +1,15 @@
 # Microsoft Store submission runbook
 
-**Status on November 11, 2026.** Security Scan Hub 0.2.5
-(MSIX identity version 1.2.5.0, Submission 2) is published in the Microsoft
-Store. Submission 3 contains the validated 0.2.7 package and was submitted
-for certification. Publishing is on hold until the maintainer selects
-**Publish now** after certification.
+**Distribution is paused.** Do not submit or publish packages while the
+hold is active. The [validation workflow](../.github/workflows/desktop-msix-validation.yml)
+uses only a disposable test identity. It cannot produce a Store submission
+through workflow inputs. See [private recovery](PRIVATE-ARCHIVE.md) and
+[release checks](RELEASE-COMPLIANCE.md). The steps below are historical
+reference for a separately approved future release.
 
 The confirmed package identity is `AllinSimple.SecurityScanHub`, publisher
 `CN=0498002F-4BC4-4404-B331-9629F74C3F46`, with publisher display name
-**All in Simple** and app display name **Security Scan Hub**. Keep the current
-published package available until Partner Center reports an outcome for the
-submitted update.
+**All in Simple** and app display name **Security Scan Hub**.
 
 ## Store identity and signing
 
@@ -26,10 +25,7 @@ and Codex Security individually; they were not one combined four-tool run.
 See the [Windows 0.2.5 validation record](WINDOWS-0.2.5-VALIDATION.md) for
 results and limits.
 
-The **Desktop MSIX native Windows validation** workflow accepts the confirmed
-package identity fields above. It builds a separate unsigned Store candidate
-after the installed test package passes and checks that the app payload hashes
-match between the two packages. App version 0.2.7 maps to MSIX identity
+The earlier workflow checked the candidate payload against the installed test package. App version 0.2.7 maps to MSIX identity
 version 1.2.7.0. The submitted Store-identity candidate came from the [Windows x64
 validation run](https://github.com/taejunoh/security-scan-hub/actions/runs/43114910833).
 [Microsoft package requirements](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msix/app-package-requirements)

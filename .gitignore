@@ -2,3 +2,21 @@ node_modules/
 .sec-hub/
 .DS_Store
 *.log
+
+# Private delivery material. The reviewed historical notice ZIP is already tracked.
+*.msix
+*.msixbundle
+*.appx
+*.appxbundle
+*.exe
+*.dmg
+*.pkg
+*.app/
+*.zip
+*.tgz
+*.p12
+*.pfx
+*.cer
+custody.json
+msix-identity.json
+receipt.json

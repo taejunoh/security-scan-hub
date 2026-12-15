@@ -2,29 +2,6 @@ name: Desktop MSIX native Windows validation
 
 on:
   workflow_dispatch:
-    inputs:
-      store_identity_name:
-        description: Reserved Partner Center package identity Name (optional)
-        type: string
-        required: false
-      store_publisher:
-        description: Exact Partner Center Publisher distinguished name (optional)
-        type: string
-        required: false
-      store_publisher_display_name:
-        description: Publisher display name registered in Partner Center (optional)
-        type: string
-        required: false
-      store_display_name:
-        description: Store app display name (optional)
-        type: string
-        required: false
-  push:
-    branches:
-      - codex/windows-msix
-    paths:
-      - '.github/workflows/desktop-msix.yml'
-      - 'desktop/**'
 
 permissions:
   contents: read
@@ -47,15 +24,6 @@ jobs:
           node-version: '24'
           architecture: x64
           package-manager-cache: false
-      - name: Enforce the Store candidate hold
-        if: ${{ inputs.store_identity_name != '' || inputs.store_publisher != '' || inputs.store_publisher_display_name != '' || inputs.store_display_name != '' }}
-        shell: pwsh
-        env:
-          STORE_SUBMISSIONS: ${{ vars.DESKTOP_STORE_SUBMISSIONS }}
-        run: |
-          if ($env:STORE_SUBMISSIONS -cne 'enabled') {
-            throw 'Store candidate output is disabled during the desktop distribution hold'
-          }
       - name: Prepare isolated output and verify native Windows x64
         shell: pwsh
         run: |
@@ -91,6 +59,13 @@ jobs:
           set "SEC_HUB_BUILD_STATUS=%ERRORLEVEL%"
           type "%RUNNER_TEMP%\sec-hub-msix-evidence\desktop-build.log"
           exit /b %SEC_HUB_BUILD_STATUS%
+      - name: Verify packaged licenses against reviewed files
+        shell: pwsh
+        run: |
+          $files = @(Get-ChildItem -LiteralPath "$env:RUNNER_TEMP/sec-hub-msix-build/desktop" -Filter '*.manifest.json' -File)
+          if ($files.Count -ne 1) { throw 'Expected one desktop manifest' }
+          node scripts/check-release-compliance.mjs --manifest $files[0].FullName
+          exit $LASTEXITCODE
       - name: Run desktop tests with the packaged Windows helper
         shell: pwsh
         run: |
@@ -138,55 +113,3 @@ jobs:
             -ExpectedPublisher 'CN=Security Scan Hub CI' `
             -ExpectedPublisherDisplayName 'Security Scan Hub CI' `
             -RepositoryRoot $env:GITHUB_WORKSPACE
-      - name: Build optional unsigned Store submission candidate
-        if: ${{ success() && (inputs.store_identity_name != '' || inputs.store_publisher != '' || inputs.store_publisher_display_name != '' || inputs.store_display_name != '') }}
-        shell: pwsh
-        env:
-          STORE_IDENTITY_NAME: ${{ inputs.store_identity_name }}
-          STORE_PUBLISHER: ${{ inputs.store_publisher }}
-          STORE_PUBLISHER_DISPLAY_NAME: ${{ inputs.store_publisher_display_name }}
-          STORE_DISPLAY_NAME: ${{ inputs.store_display_name }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          if ([string]::IsNullOrWhiteSpace($env:STORE_IDENTITY_NAME) -or
-              [string]::IsNullOrWhiteSpace($env:STORE_PUBLISHER) -or
-              [string]::IsNullOrWhiteSpace($env:STORE_PUBLISHER_DISPLAY_NAME) -or
-              [string]::IsNullOrWhiteSpace($env:STORE_DISPLAY_NAME)) {
-            throw 'Provide all four Partner Center identity fields to build a Store candidate'
-          }
-          $appVersion = (Get-Content 'desktop/app/package.json' -Raw | ConvertFrom-Json).version.Split('.')
-          if ($appVersion.Count -ne 3 -or ($appVersion | Where-Object { $_ -notmatch '^\d+$' })) { throw 'Invalid app version' }
-          $msixVersion = "$([int]$appVersion[0] + 1).$($appVersion[1]).$($appVersion[2]).0"
-          node desktop/msix/build.mjs `
-            --source "$env:RUNNER_TEMP/sec-hub-msix-build/desktop/package/Sec Hub" `
-            --out "$env:RUNNER_TEMP/sec-hub-msix-build/store-candidate" `
-            --identity-name $env:STORE_IDENTITY_NAME `
-            --publisher $env:STORE_PUBLISHER `
-            --publisher-display-name $env:STORE_PUBLISHER_DISPLAY_NAME `
-            --display-name $env:STORE_DISPLAY_NAME `
-            --version $msixVersion
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $testMetadata = Get-Content "$env:RUNNER_TEMP/sec-hub-msix-build/ci-test/msix-identity.json" -Raw | ConvertFrom-Json
-          $storeMetadata = Get-Content "$env:RUNNER_TEMP/sec-hub-msix-build/store-candidate/msix-identity.json" -Raw | ConvertFrom-Json
-          if ($testMetadata.payloadSha256 -cne $storeMetadata.payloadSha256) {
-            throw 'Store candidate payload differs from the natively validated Windows app'
-          }
-      - name: Preserve Windows installation and scan evidence
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: desktop-msix-ci-evidence-${{ github.sha }}
-          path: |
-            ${{ runner.temp }}/sec-hub-msix-evidence
-          if-no-files-found: error
-          retention-days: 7
-      - name: Preserve unsigned Store submission candidate
-        if: ${{ success() && (inputs.store_identity_name != '' && inputs.store_publisher != '' && inputs.store_publisher_display_name != '' && inputs.store_display_name != '') }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: desktop-msix-store-candidate-${{ github.sha }}
-          path: |
-            ${{ runner.temp }}/sec-hub-msix-build/store-candidate/*.msix
-            ${{ runner.temp }}/sec-hub-msix-build/store-candidate/msix-identity.json
-          if-no-files-found: error
-          retention-days: 7

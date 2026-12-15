@@ -41,6 +41,7 @@ still be used. The Apache-2.0 source and command-line workflow remain available.
 - [Run the CLI from source](docs/REFERENCE.md)
 - [Develop the desktop app locally](desktop/README.md#build-and-package-checks)
 - [Interim license notices for previous desktop downloads](docs/notices/)
+- [Distribution hold and release checks](docs/RELEASE-COMPLIANCE.md)
 
 ## Run your first scan
 

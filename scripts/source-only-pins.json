@@ -1,0 +1,23 @@
+{
+  ".github/workflows/ci.yml": "cbadbde3a2be6ad067823f652703abcf551ece6886a419e594b1d0e3c767115f",
+  ".github/workflows/desktop-msix-validation.yml": "2ab319b87726f38c06c176ff6b3729a4d326c1d68f72c551ec9b1b96e5fe9c7a",
+  ".github/workflows/desktop-validation.yml": "ce263cbd655921fcb188c4a5dad001078ebf9628e8eeec04bd76e1d667f2b1c3",
+  ".github/workflows/distribution-hold.yml": "f67a2a257a4e8a01443d01a28bb0b5a377ff2d673ec033b32d3fb48ca463e25e",
+  "desktop/branding/SecurityScanHub.icns": "4a149a363bd4698d54de8fcc61ba7355f3b1ba5e55e67c075677a616deed1f23",
+  "desktop/branding/Square150x150Logo.png": "775c5f68ae54ed410228ddacd6dee9c914120a4adc281f703eaefeb85941ed5f",
+  "desktop/branding/Square44x44Logo.png": "d0562c959ef3248856ca7457ecc0ef0082f21e26134bc4ee726214c112ac820f",
+  "desktop/branding/StoreLogo.png": "2ccdb0fcb9ff68d227e8085793ea2b0ec26a12f4b82c01a7299cf30f22786c0b",
+  "desktop/branding/app-icon.ico": "85a3927aa019e2dae4ad8a1eba77426d4544d2fdc01d155cffbac45fed52c0b3",
+  "docs/images/dependency-map.png": "f69c0d05fe77e0a9aa506757d45d3d406c33747c546861809281614058dba7f7",
+  "docs/images/onboarding-folder-guide-360.png": "0d3a16461691ba992c199f30b3235316b794f49352957f2fd31267138e36eee1",
+  "docs/images/onboarding-folder-guide-en.png": "568ad36ca95ff89d8b36432d8fda6d123ff497d11d4181b71f72e5797bb99c20",
+  "docs/images/onboarding-folder-guide-ko-final.png": "8d1e153315839b2dc0e65b0a08576e210f97705c4bf79f85d391fd58176e3c99",
+  "docs/images/onboarding-welcome-en.png": "ffca90b850c5e5e61c2be7ef9e86bd553bae762aecd36841c0e92518304771df",
+  "docs/images/scan-tools-en.png": "90061b0c1e99e8ef0777cf36d21549cbcc1953f11b467463439408ad3c65ff15",
+  "docs/images/security-inbox-narrow-detail.png": "867778446411130779cb85ea7fd54abdd6c3d5ea0acc274d7ec0642173e61e3b",
+  "docs/images/security-inbox-narrow-list.png": "92ed2565a13818a5cdb09161ed44ae2e90fdc4eb765997fe408b461540ab9c0e",
+  "docs/images/security-inbox-wide.png": "78ad4839e3fadc877aa21bffae1b8fda0615d9816351782395ccbfc1e7788b1d",
+  "docs/notices/security-scan-hub-interim-desktop-notices.zip": "2ff5085f7fc19d9ecc829a6f0581281042ede4e379a2023af27dcba7badeb050",
+  "src/native/darwin-acl-reader": "5ba54edbabdf54a108051616a4be8a9cd9c009083bb007aa676cee8c3c202be6",
+  "src/web/fonts/PretendardVariable.woff2": "9599f12fd42fc0bce1cd50b47a0c022e108d7aa64dd0d1bb0ed44f3282d900b4"
+}

@@ -58,14 +58,6 @@ jobs:
         env:
           CI_ARTIFACT_DIR: ${{ runner.temp }}/sec-hub-ci-evidence
         run: node scripts/package-smoke.mjs
-      - name: Preserve source-bound CI evidence and ephemeral candidate
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ci-candidate-${{ github.sha }}-${{ matrix.os }}-node${{ matrix.node }}
-          path: ${{ runner.temp }}/sec-hub-ci-evidence
-          if-no-files-found: error
-          retention-days: 7
 
   windows:
     name: Portable subset / Windows / Node ${{ matrix.node }}
@@ -130,11 +122,3 @@ jobs:
           } finally {
             Remove-Item -LiteralPath $fixture.FullName -Recurse -Force
           }
-      - name: Preserve portable-scope and native Windows evidence
-        if: ${{ !cancelled() }}
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: ci-portable-${{ github.sha }}-windows-node${{ matrix.node }}
-          path: ${{ runner.temp }}/sec-hub-ci-evidence
-          if-no-files-found: error
-          retention-days: 7
