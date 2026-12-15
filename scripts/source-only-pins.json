@@ -1,5 +1,5 @@
 {
-  ".github/workflows/ci.yml": "cbadbde3a2be6ad067823f652703abcf551ece6886a419e594b1d0e3c767115f",
+  ".github/workflows/ci.yml": "a75fe08c66c1caf2c3518ebbb3b28dba6eb45da157a602506bc7e25506b1a217",
   ".github/workflows/desktop-msix-validation.yml": "2585772acf886801efaee201a6dd81dcfcd8ee2e72273e2c2bdef13d8e430502",
   ".github/workflows/desktop-validation.yml": "7a4a57ad796ba1bd8d1876c3d7392ae993deeda7800a5887c29605085031638b",
   ".github/workflows/distribution-hold.yml": "51a80224c867232e891abe12fa69de599970af034359577b4139b12507588e53",
