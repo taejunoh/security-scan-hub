@@ -24,5 +24,40 @@
       "size": 158224448,
       "sha256": "55eaba17abff7b5bba6c3bbc85068967379024fe742fe9c7fdba9118922ccbe2"
     }
+  },
+  "ffmpeg": {
+    "darwin-arm64": {
+      "filename": "ffmpeg-v45.1.0-darwin-arm64.zip",
+      "url": "https://github.com/electron/electron/releases/download/v45.1.0/ffmpeg-v45.1.0-darwin-arm64.zip",
+      "size": 611604,
+      "sha256": "76cf51025dc8aca51eb19b93c8b05a1068858ab62b8756ea772cdf5e49c1647e",
+      "library": {
+        "filename": "libffmpeg.dylib",
+        "size": 1261040,
+        "sha256": "4027afe4d4b9e9765417ab09bcac35a760b0beffddd95e72054e5748c0e59baa"
+      }
+    },
+    "darwin-x64": {
+      "filename": "ffmpeg-v45.1.0-darwin-x64.zip",
+      "url": "https://github.com/electron/electron/releases/download/v45.1.0/ffmpeg-v45.1.0-darwin-x64.zip",
+      "size": 642210,
+      "sha256": "6b270ac5cc1023704c322df651602261d30a716abf09f051b888d030cc2ed3fb",
+      "library": {
+        "filename": "libffmpeg.dylib",
+        "size": 1347160,
+        "sha256": "4ab5ffd07766defd70f2e6ff966dd55bb7b85c7c40f8f54f9fa2805a618ee81d"
+      }
+    },
+    "win32-x64": {
+      "filename": "ffmpeg-v45.1.0-win32-x64.zip",
+      "url": "https://github.com/electron/electron/releases/download/v45.1.0/ffmpeg-v45.1.0-win32-x64.zip",
+      "size": 779623,
+      "sha256": "2540b075a1b21227d4144ee9693e83b038fd44361d00e8971d95c93c61206bb0",
+      "library": {
+        "filename": "ffmpeg.dll",
+        "size": 1675776,
+        "sha256": "182b8dfd9484cc4becd9504ff3c248e966e00de298f2a13df47a0287775d3e96"
+      }
+    }
   }
 }

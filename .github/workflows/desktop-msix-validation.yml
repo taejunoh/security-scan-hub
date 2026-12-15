@@ -65,6 +65,8 @@ jobs:
           $files = @(Get-ChildItem -LiteralPath "$env:RUNNER_TEMP/sec-hub-msix-build/desktop" -Filter '*.manifest.json' -File)
           if ($files.Count -ne 1) { throw 'Expected one desktop manifest' }
           node scripts/check-release-compliance.mjs --manifest $files[0].FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python desktop/codec-probe.py (Join-Path $files[0].DirectoryName 'package/Sec Hub/ffmpeg.dll')
           exit $LASTEXITCODE
       - name: Run desktop tests with the packaged Windows helper
         shell: pwsh

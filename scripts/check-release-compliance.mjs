@@ -3,7 +3,7 @@ import { lstat, readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { inventory, platformLayout, verifyArchive, verifyPackagedNotices } from '../desktop/build.mjs';
+import { codecPath, codecPin, ffmpegNotices, inventory, platformLayout, verifyArchive, verifyPackagedNotices } from '../desktop/build.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const baseline = JSON.parse(await readFile(new URL('release-license-baseline.json', import.meta.url)));
@@ -53,6 +53,15 @@ export async function checkManifest(file) {
       manifest.finalFilesSha256 !== sha256(JSON.stringify(finalFiles, null, 2) + '\n') ||
       manifest.finalFilesSha256 !== archiveVerification.inventorySha256 ||
       !/^[\w.-]+\.zip$/.test(archive.filename)) throw Error('Invalid desktop archive inventory');
+  const pin = codecPin(runtime, target);
+  const codec = finalFiles.find(entry => entry.path === codecPath(target));
+  if (!isDeepStrictEqual(manifest.runtime.ffmpeg, pin) || codec?.type !== 'file' ||
+      !isDeepStrictEqual(manifest.packagedFFmpeg, codec)) throw Error('Unverified FFmpeg provenance');
+  // Developer ID signing changes Mach-O bytes. The pre-signing input was
+  // checked in staging. Bind the signed result to the extracted inventory.
+  if (target === 'win32-x64' || manifest.signing?.kind !== 'developer-id') {
+    await verifyArchive(join(layout.application, codec.path), pin.library);
+  }
   await verifyArchive(join(dirname(file), archive.filename), archive);
   if (!isDeepStrictEqual(await inventory(layout.application), finalFiles)) {
     throw Error('Extracted package differs from the build inventory');
@@ -67,6 +76,9 @@ export async function checkManifest(file) {
   };
   for (const path of ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md', 'src/web/fonts/OFL.txt', 'src/agents/third-party/Cloudflare-MIT.txt']) {
     required[(path.startsWith('src/') ? 'core/' : 'licenses/security-scan-hub/') + path] = sha256(await readFile(join(repository, path)));
+  }
+  for (const name of ffmpegNotices) {
+    required['licenses/ffmpeg/' + name] = sha256(await readFile(join(repository, 'desktop/licenses', name)));
   }
   for (const [name, digest] of Object.entries(required)) {
     const matches = finalFiles.filter(entry => entry.path === prefix + name);

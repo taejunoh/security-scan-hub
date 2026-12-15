@@ -1,0 +1,20 @@
+Security Scan Hub uses FFmpeg from the Chromium fork as a shared library.
+Copyright the FFmpeg developers. See COPYING.LGPLv2.1.txt and the Chromium
+credits in ../electron/LICENSES.chromium.html for license and copyright terms.
+FFmpeg is licensed under the GNU Lesser General Public License version 2.1
+or later. It is provided without warranty.
+
+This development build uses Electron 45.1.0's separate Chromium-branded
+FFmpeg build. Security Scan Hub applies no additional FFmpeg source patches.
+Chromium FFmpeg revision 9db86ce5b5b454dfc96c435f9f0723012980c37f
+Electron revision 45d20ec03000aac41e73b2abdb707936b4f98ed0
+Electron patch patches/ffmpeg/link_with_loader_path.patch
+Build arguments build/args/ffmpeg.gn
+
+Security Scan Hub imposes no restriction on modifying the work for your
+own use or reverse engineering it to debug those modifications. Preserve
+these notices when making copies. See the enclosed license for details.
+
+Development and verification only. The corresponding-source and relinking
+materials are under review. Upstream references identify inputs and do not
+constitute a complete source delivery or a written offer.

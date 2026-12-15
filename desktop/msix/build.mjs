@@ -4,7 +4,7 @@ import { copyFile, cp, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, s
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { verifyPackagedNotices } from '../build.mjs';
+import { codecPin, verifyArchive, verifyPackagedNotices } from '../build.mjs';
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const logoNames = ['Square44x44Logo.png', 'StoreLogo.png', 'Square150x150Logo.png'];
@@ -121,6 +121,9 @@ export async function buildMsix({ source, out, identityName, publisher, publishe
   const [appMajor, appMinor, appPatch] = appVersion.split('.');
   const expectedStoreVersion = `${Number(appMajor) + 1}.${appMinor}.${appPatch}.0`;
   if (version !== expectedStoreVersion) throw new Error(`MSIX version must map app version ${appVersion} to ${expectedStoreVersion}`);
+  const runtime = JSON.parse(await readFile(path.join(repository, 'desktop/runtime-lock.json'), 'utf8'));
+  const ffmpeg = codecPin(runtime, 'win32-x64');
+  await verifyArchive(path.join(actualSource, 'ffmpeg.dll'), ffmpeg.library);
   const inventory = await sourceInventory(actualSource);
   const payloadSha256 = createHash('sha256').update(`${JSON.stringify(inventory)}\n`).digest('hex');
   await mkdir(out, { recursive: true });
@@ -156,13 +159,14 @@ export async function buildMsix({ source, out, identityName, publisher, publishe
     if (JSON.stringify(unpackedPayload) !== JSON.stringify(stagedInventory)) {
       throw new Error('Extracted MSIX payload differs from the staged application and manifest');
     }
+    await verifyArchive(path.join(unpacked, 'ffmpeg.dll'), ffmpeg.library);
     await verifyPackagedNotices({ resources: path.join(unpacked, 'resources') });
     const packageInfo = await stat(destination);
     const metadata = {
       schemaVersion: 1,
       identity: { ...identity, version },
       application: { version: appVersion, executable: 'Sec Hub.exe' },
-      payloadSha256,
+      payloadSha256, ffmpeg,
       package: { filename, sha256: await hashFile(destination), size: packageInfo.size },
       archiveVerification: { status: 'passed', unpackedPayloadFiles: unpackedPayload.length },
       signing: { status: 'unsigned-store-submission' },

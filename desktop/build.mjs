@@ -184,11 +184,52 @@ export async function setMacBundleDate(application, date = new Date()) {
 function canBuildIntelOnAppleSilicon(target, allowMacCrossArch) {
   return allowMacCrossArch === true && hostTarget === 'darwin-arm64' && target === 'darwin-x64';
 }
+export const ffmpegNotices = ['COPYING.LGPLv2.1.txt', 'FFmpeg.txt'];
+
+export function codecPath(target) {
+  if (!supported.has(target)) throw Error('Unsupported FFmpeg target');
+  return target === 'win32-x64' ? 'ffmpeg.dll'
+    : 'Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries/libffmpeg.dylib';
+}
+
+export function codecPin(lock, target) {
+  const pin = lock.ffmpeg?.[target];
+  const filename = `ffmpeg-v${lock.electron}-${target}.zip`;
+  if (!pin || pin.filename !== filename || pin.library?.filename !== path.basename(codecPath(target)) ||
+      pin.url !== `https://github.com/electron/electron/releases/download/v${lock.electron}/${filename}`) {
+    throw Error('Missing or inconsistent FFmpeg pin');
+  }
+  return pin;
+}
+
+// The host archive and the independent library archive remain immutable.
+// Replace only the staged file, before any signing or package inventory.
+async function stageCodec(application, stage, cache, lock, target) {
+  const pin = codecPin(lock, target);
+  const archive = await obtainPinnedFile(cache, pin);
+  const temp = path.join(stage, 'codec');
+  await mkdir(temp);
+  await extractArchive(archive, temp);
+  const entries = await readdir(temp);
+  if (entries.length !== 1 || entries[0] !== pin.library.filename) throw Error('Unexpected FFmpeg archive contents');
+  const library = path.join(temp, pin.library.filename);
+  const destination = path.join(application, codecPath(target));
+  await regularFile(library);
+  await regularFile(destination);
+  if (!inside(await realpath(application), await realpath(destination))) throw Error('FFmpeg destination outside application');
+  await verifyArchive(library, pin.library);
+  if (macArchitectures.has(target)) await verifyMacArchitecture(library, target);
+  await copyFile(library, destination);
+  await verifyArchive(destination, pin.library);
+  return pin;
+}
+
 const projectNotices = ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md'];
 
 export async function verifyPackagedNotices({ resources, root = repository, electronLicenses }) {
   const osv = JSON.parse(await readFile(path.join(root, 'desktop/app/osv-lock.json'), 'utf8'));
   const references = [
+    ...ffmpegNotices.map(name => [`licenses/ffmpeg/${name}`, `desktop/licenses/${name}`]),
     ...projectNotices.map(name => [`licenses/security-scan-hub/${name}`, name]),
     ['core/src/web/fonts/OFL.txt', 'src/web/fonts/OFL.txt'],
     ['core/src/agents/third-party/Cloudflare-MIT.txt', 'src/agents/third-party/Cloudflare-MIT.txt'],
@@ -521,6 +562,7 @@ async function buildPackage({ target, out, cache, allowDirty, macSignIdentity, n
       catch (error) { if (error.code !== 'ENOENT') throw error; }
     }
     await rm(path.join(layout.resources, 'default_app.asar'), { force: true });
+    const ffmpeg = await stageCodec(layout.application, stage, cache, lock, target);
     const payload = await stagePayload({ repository, resources: layout.resources });
     const appMetadata = JSON.parse(await readFile(path.join(layout.resources, 'app/package.json'), 'utf8'));
     const coreMetadata = JSON.parse(await readFile(path.join(layout.resources, 'core/package.json'), 'utf8'));
@@ -531,6 +573,12 @@ async function buildPackage({ target, out, cache, allowDirty, macSignIdentity, n
     for (const name of licenseFiles) {
       const destination = path.join(layout.resources, 'licenses/electron', name);
       await mkdir(path.dirname(destination), { recursive: true }); await copyFile(path.join(extracted, name), destination);
+      licenses.push({ path: slash(path.relative(layout.application, destination)), size: (await stat(destination)).size, sha256: await hashFile(destination) });
+    }
+    for (const name of ffmpegNotices) {
+      const destination = path.join(layout.resources, 'licenses/ffmpeg', name);
+      await mkdir(path.dirname(destination), { recursive: true });
+      await copyFile(path.join(repository, 'desktop/licenses', name), destination);
       licenses.push({ path: slash(path.relative(layout.application, destination)), size: (await stat(destination)).size, sha256: await hashFile(destination) });
     }
     for (const name of projectNotices) {
@@ -545,7 +593,7 @@ async function buildPackage({ target, out, cache, allowDirty, macSignIdentity, n
       ? { kind: 'ad-hoc', identity: '-', applePublisherSigned: false, notarized: false, removedBuildMetadata: ['com.apple.FinderInfo'] }
       : { kind: 'no-sec-hub-publisher-signature', publisherSigned: false, vendorRuntimeSignature: 'preserved-if-present' };
     if (developerId) Object.assign(signing, { kind: 'developer-id', identity: developerId.name, teamId: developerId.teamId, applePublisherSigned: true, hardenedRuntime: true, notarized: undefined });
-    const metadata = { schemaVersion: 1, application: productName, appVersion: appMetadata.version, coreVersion: coreMetadata.version, target, label, source, runtime: { electron: lock.electron, node: lock.node, officialArchive: pin }, payload, licenses, bundledTools, windowsSafeIO, signing };
+    const metadata = { schemaVersion: 1, application: productName, appVersion: appMetadata.version, coreVersion: coreMetadata.version, target, label, source, runtime: { electron: lock.electron, node: lock.node, officialArchive: pin, ffmpeg }, payload, licenses, bundledTools, windowsSafeIO, signing };
     const bundledScanner = path.join(layout.resources, 'tools', 'osv', bundledTools.osv.binary.filename);
     let signatureLog = '';
     if (developerId) {
@@ -603,7 +651,9 @@ async function buildPackage({ target, out, cache, allowDirty, macSignIdentity, n
     const outputLayout = platformLayout(outputStage, target);
     if (json(await inventory(outputLayout.application)) !== json(files)) throw new Error('Convenience package copy differs from the verified archive inventory');
     if (stagingArchive !== archive) await copyVerifiedArchive(stagingArchive, archive, archiveMetadata);
-    const manifest = { ...metadata, createdAt: new Date().toISOString(), executable: slash(path.relative(out, outputLayout.executable)), application: slash(path.relative(out, outputLayout.application)), finalFiles: roundtrip.files, finalFilesSha256: roundtrip.verification.inventorySha256, archiveVerification: roundtrip.verification, archive: archiveMetadata };
+    const packagedFFmpeg = roundtrip.files.find(file => file.path === codecPath(target));
+    if (packagedFFmpeg?.type !== 'file') throw Error('Missing final FFmpeg library');
+    const manifest = { ...metadata, packagedFFmpeg, createdAt: new Date().toISOString(), executable: slash(path.relative(out, outputLayout.executable)), application: slash(path.relative(out, outputLayout.application)), finalFiles: roundtrip.files, finalFilesSha256: roundtrip.verification.inventorySha256, archiveVerification: roundtrip.verification, archive: archiveMetadata };
     const manifestPath = path.join(out, `${basename}.manifest.json`);
     await writeFile(manifestPath, json(manifest));
     await writeFile(path.join(out, 'SHA256SUMS.txt'), `${manifest.archive.sha256}  ${path.basename(archive)}\n${await hashFile(manifestPath)}  ${path.basename(manifestPath)}\n`);

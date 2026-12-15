@@ -2,8 +2,8 @@
   "source": {
     "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "NOTICE": "f9a89cb3e87878fd1c54353e24759129ba6b80b8813ea4f499b6ef51634efe12",
-    "THIRD_PARTY_NOTICES.md": "8769b981c08201f949a7945ed8cf53beecfea592a2b095bb350829683c605605",
-    "desktop/runtime-lock.json": "d25e8fba87a537510eebd9a9a63fa29f8a064277b5900dc061404dcd3a51710d",
+    "THIRD_PARTY_NOTICES.md": "fd15911093e6b7fb63b395d7add139fc36d59c14590d1a3b4044aab08065e94c",
+    "desktop/runtime-lock.json": "46f95349e01e9e93e2176d6187eb524d6e3eeec42915256ca2288ad5905f0822",
     "desktop/app/osv-lock.json": "15caf79ce7eeec3e01583f1667caeb3d3db2d032ebc45b01678c36689a092cec",
     "desktop/app/demo/package-lock.json": "d108cee2a09ce8cf98bf2600b74b87561094b52ab4add02a519de8c44bdc08ee",
     "src/adapters/SOURCES.md": "bb033cb08ba3d5513a7da19d285e9cf1187188af8131e3746bbc50414270fcbe",
@@ -13,7 +13,9 @@
     "test/fixtures/anthropic-registration/LICENSE": "c18f8a7d5d8278d44045405023c1465a135f13ae5a4ac3764a8ce42f73ddec81",
     "docs/notices/installer-index.tsv": "1c017c7c6a5a662cc70018b4ee366efbd7631f681693a28e66d95a0e8ac59e6b",
     "docs/notices/SHA256SUMS.txt": "e97a9ef8917698453c755f468e22cb810e7f9c4be8367494e9482b53af985d53",
-    "docs/notices/security-scan-hub-interim-desktop-notices.zip": "2ff5085f7fc19d9ecc829a6f0581281042ede4e379a2023af27dcba7badeb050"
+    "docs/notices/security-scan-hub-interim-desktop-notices.zip": "2ff5085f7fc19d9ecc829a6f0581281042ede4e379a2023af27dcba7badeb050",
+    "desktop/licenses/COPYING.LGPLv2.1.txt": "246041b6ecf9bc32d718a62c57877c78b5eb397b6467e74ed7ae2626ab189c30",
+    "desktop/licenses/FFmpeg.txt": "7e249fb8f77eccafd399c6663178c1a31e6fee7660fc7f62a7c6ec1546f7bd70"
   },
   "electronLicense": "5154e165bd6c2cc0cfbcd8916498c7abab0497923bafcd5cb07673fe8480087d",
   "chromiumCredits": {

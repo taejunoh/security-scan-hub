@@ -359,11 +359,32 @@ test('packaged notice verification rejects missing and altered final files', asy
   await file(resources, 'tools/osv/LICENSE', 'osv');
   const license = { filename: 'LICENSE', size: 3, sha256: createHash('sha256').update('osv').digest('hex') };
   await file(root, 'desktop/app/osv-lock.json', JSON.stringify({ license }));
+  for (const name of build.ffmpegNotices) {
+    await file(root, `desktop/licenses/${name}`, name);
+    await file(resources, `licenses/ffmpeg/${name}`, name);
+  }
   const options = { root, resources, electronLicenses };
 
   await build.verifyPackagedNotices(options);
+  for (const name of build.ffmpegNotices) {
+    await file(resources, `licenses/ffmpeg/${name}`, 'altered');
+    await assert.rejects(build.verifyPackagedNotices(options), /Packaged notice differs/);
+    await file(resources, `licenses/ffmpeg/${name}`, name);
+  }
   await file(resources, 'licenses/electron/LICENSES.chromium.html', 'different credits');
   await assert.rejects(build.verifyPackagedNotices(options), /Packaged Electron notice differs/);
   await rm(path.join(resources, 'licenses/security-scan-hub/NOTICE'));
   await assert.rejects(build.verifyPackagedNotices(options), /ENOENT/);
+});
+
+test('FFmpeg pins cannot be reused for another platform or Electron version', async () => {
+  const lock = JSON.parse(await readFile(path.join(repository, 'desktop/runtime-lock.json')));
+  for (const target of ['darwin-arm64', 'darwin-x64', 'win32-x64']) {
+    const pin = build.codecPin(lock, target);
+    assert.equal(pin.library.filename, path.basename(build.codecPath(target)));
+    assert.throws(() => build.codecPin({ ...lock, electron: '0' }, target), /FFmpeg pin/);
+    assert.throws(() => build.codecPin({ ...lock, ffmpeg: {} }, target), /FFmpeg pin/);
+  }
+  lock.ffmpeg['darwin-x64'] = lock.ffmpeg['darwin-arm64'];
+  assert.throws(() => build.codecPin(lock, 'darwin-x64'), /FFmpeg pin/);
 });

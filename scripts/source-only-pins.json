@@ -1,8 +1,8 @@
 {
   ".github/workflows/ci.yml": "cbadbde3a2be6ad067823f652703abcf551ece6886a419e594b1d0e3c767115f",
-  ".github/workflows/desktop-msix-validation.yml": "2ab319b87726f38c06c176ff6b3729a4d326c1d68f72c551ec9b1b96e5fe9c7a",
-  ".github/workflows/desktop-validation.yml": "ce263cbd655921fcb188c4a5dad001078ebf9628e8eeec04bd76e1d667f2b1c3",
-  ".github/workflows/distribution-hold.yml": "f67a2a257a4e8a01443d01a28bb0b5a377ff2d673ec033b32d3fb48ca463e25e",
+  ".github/workflows/desktop-msix-validation.yml": "2585772acf886801efaee201a6dd81dcfcd8ee2e72273e2c2bdef13d8e430502",
+  ".github/workflows/desktop-validation.yml": "7a4a57ad796ba1bd8d1876c3d7392ae993deeda7800a5887c29605085031638b",
+  ".github/workflows/distribution-hold.yml": "51a80224c867232e891abe12fa69de599970af034359577b4139b12507588e53",
   "desktop/branding/SecurityScanHub.icns": "4a149a363bd4698d54de8fcc61ba7355f3b1ba5e55e67c075677a616deed1f23",
   "desktop/branding/Square150x150Logo.png": "775c5f68ae54ed410228ddacd6dee9c914120a4adc281f703eaefeb85941ed5f",
   "desktop/branding/Square44x44Logo.png": "d0562c959ef3248856ca7457ecc0ef0082f21e26134bc4ee726214c112ac820f",

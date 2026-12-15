@@ -24,3 +24,8 @@ Optional tools have separate software licenses, installation requirements
 and, where applicable, hosted-service terms. See
 [adapter sources and versions](src/adapters/SOURCES.md).
 Third-party names identify compatibility. Their use does not imply endorsement.
+
+Current desktop development builds dynamically link the Chromium variant of
+FFmpeg from Electron. See the [FFmpeg notice](desktop/licenses/FFmpeg.txt)
+and [LGPL 2.1 text](desktop/licenses/COPYING.LGPLv2.1.txt). Desktop distribution
+remains paused while source delivery and recipient rights are reviewed.

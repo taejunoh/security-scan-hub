@@ -44,7 +44,9 @@ jobs:
           node desktop/build.mjs --target "darwin-${{ matrix.arch }}" --out "$RUNNER_TEMP/sec-hub-desktop-build" --cache "$RUNNER_TEMP/sec-hub-electron-cache" 2>&1 | tee "$RUNNER_TEMP/sec-hub-desktop-evidence/build.log"
       - name: Verify packaged licenses against reviewed files
         shell: bash
-        run: node scripts/check-release-compliance.mjs --manifest "$RUNNER_TEMP"/sec-hub-desktop-build/*.manifest.json
+        run: |
+          node scripts/check-release-compliance.mjs --manifest "$RUNNER_TEMP"/sec-hub-desktop-build/*.manifest.json
+          python3 desktop/codec-probe.py "$RUNNER_TEMP/sec-hub-desktop-build/package/Security Scan Hub.app/Contents/Frameworks/Electron Framework.framework/Versions/A/Libraries/libffmpeg.dylib"
       - name: Run actual packaged application and observe shutdown
         shell: bash
         run: |
@@ -88,6 +90,8 @@ jobs:
           $files = @(Get-ChildItem -LiteralPath "$env:RUNNER_TEMP/sec-hub-desktop-build" -Filter '*.manifest.json' -File)
           if ($files.Count -ne 1) { throw 'Expected one desktop manifest' }
           node scripts/check-release-compliance.mjs --manifest $files[0].FullName
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python desktop/codec-probe.py (Join-Path $files[0].DirectoryName 'package/Sec Hub/ffmpeg.dll')
           exit $LASTEXITCODE
       - name: Desktop and portable Windows tests with the packaged helper
         shell: pwsh

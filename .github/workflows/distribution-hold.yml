@@ -22,7 +22,8 @@ jobs:
           python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))'
           python3 scripts/source-only.py
           python3 scripts/test-source-only.py
+          python3 scripts/test-ffmpeg-source.py
       - name: Check license baseline and private archive recovery
         run: |
           node scripts/check-release-compliance.mjs
-          node --test desktop/test/private-archive.test.mjs desktop/test/release-compliance.test.mjs
+          node --test desktop/test/codec-probe.test.mjs desktop/test/private-archive.test.mjs desktop/test/release-compliance.test.mjs
