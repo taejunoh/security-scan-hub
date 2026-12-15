@@ -17,9 +17,16 @@ async function processIsRunning(pid) {
   try { process.kill(pid, 0); }
   catch (error) { if (error.code === 'ESRCH') return false; throw error; }
   if (process.platform !== 'linux') return true;
+  return linuxProcessIsRunning(pid);
+}
+async function linuxProcessIsRunning(pid, readStat = readFile) {
   let stat;
-  try { stat = await readFile(`/proc/${pid}/stat`, 'utf8'); }
-  catch (error) { if (error.code === 'ENOENT') return false; throw error; }
+  try { stat = await readStat(`/proc/${pid}/stat`, 'utf8'); }
+  catch (error) {
+    // Reaping before open yields ENOENT, and reaping during read can yield ESRCH.
+    if (error.code === 'ENOENT' || error.code === 'ESRCH') return false;
+    throw error;
+  }
   // On Linux, kill(pid, 0) succeeds for zombies until init reaps them.
   const state = stat.slice(stat.lastIndexOf(')') + 2).split(' ')[0];
   return state !== 'Z' && state !== 'X';
@@ -295,6 +302,15 @@ test('CLI prerequisite probes execute only --version and reject missing executab
   }
   assert.equal((await getAdapter('php2shell').check({ config: {} })).available, false);
   assert.equal((await getAdapter('codex-security').check({ config: {} })).available, false);
+});
+
+test('Linux process checks handle exit during stat reads and propagate permission errors', async () => {
+  const fail = code => async () => { throw Object.assign(new Error(code), { code }); };
+  for (const code of ['ENOENT', 'ESRCH']) assert.equal(await linuxProcessIsRunning(42, fail(code)), false);
+  await assert.rejects(linuxProcessIsRunning(42, fail('EACCES')), { code: 'EACCES' });
+  for (const state of ['S', 'R', 'Z', 'X']) {
+    assert.equal(await linuxProcessIsRunning(42, async () => `42 (demo) ${state} 1`), ['S', 'R'].includes(state));
+  }
 });
 
 test('version probe escalates timeout and terminates a SIGTERM-resistant descendant', { timeout: 5000 }, async () => {
