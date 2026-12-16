@@ -388,3 +388,19 @@ test('FFmpeg pins cannot be reused for another platform or Electron version', as
   lock.ffmpeg['darwin-x64'] = lock.ffmpeg['darwin-arm64'];
   assert.throws(() => build.codecPin(lock, 'darwin-x64'), /FFmpeg pin/);
 });
+
+test('Windows inventory excludes legacy shader compilers while retaining DXC', () => {
+  build.checkWindowsFiles([{ path: 'dxcompiler.dll' }]);
+  for (const path of ['d3dcompiler_47.dll', 'resources/D3DCompiler_43.DLL', 'nested\\D3DCompiler.dll']) {
+    assert.throws(() => build.checkWindowsFiles([{ path }]), /App-local D3DCompiler/);
+  }
+});
+
+test('native helper requires system UCRT and rejects additional runtime DLLs', async () => {
+  const { checkImports } = await import('../../scripts/windows-helper.mjs');
+  const base = 'DLL Name: ADVAPI32.dll\nDLL Name: KERNEL32.dll\n';
+  const good = base + 'DLL Name: api-ms-win-crt-runtime-l1-1-0.dll\n';
+  assert.equal(checkImports(good).length, 3);
+  assert.throws(() => checkImports(base), /imports/);
+  assert.throws(() => checkImports(good + 'DLL Name: VCRUNTIME140.dll'), /imports/);
+});

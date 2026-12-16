@@ -21,7 +21,10 @@
     "scripts/ffmpeg-rebuild/build.py": "ba5ec05e1405d75c9c9fa0a53520c32466e2b8e104eb33e228d63b61384cf41a",
     "scripts/ffmpeg-rebuild/marker.c": "12e34a771d9092c74289e912c3743e36117f6b9206e79240cb25c3490e808df3",
     "scripts/recipient-kit.py": "839f1b90ce10b80e6be4b3424b5d70106f20f85f26f847f99c81dca0b0ed7399",
-    "scripts/verify-recipient.py": "ca294200bba7c361fae498d5e19dbbb4244d74071fa7b4c8a9ec22e62f3e6072"
+    "scripts/verify-recipient.py": "25f07c8fa8bf512851c30022a6436fc0f157556940bef2d7f697eff8448a89e8",
+    "desktop/licenses/LLVM-MinGW.txt": "40b5ad61a9dd501fb4319374e3afefef45785ad2a17ee604272ec5923d3b74ce",
+    "scripts/windows-helper.mjs": "411f8eea958a559e30a1cf12043fed91e35af85927df4f7e95205f4842d76ed3",
+    "scripts/setup-windows-llvm.py": "cee52f3632b0d59577db2653e499da0ffc52b3ef9ea1901c5075af9036e9a843"
   },
   "electronLicense": "5154e165bd6c2cc0cfbcd8916498c7abab0497923bafcd5cb07673fe8480087d",
   "chromiumCredits": {

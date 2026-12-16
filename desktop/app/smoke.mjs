@@ -43,6 +43,40 @@ export async function runPackagedSmoke({ directory, window, controller, actions,
     const preferences = window.webContents.getLastWebPreferences();
     summary.webPreferences = { sandbox: preferences.sandbox, contextIsolation: preferences.contextIsolation, nodeIntegration: preferences.nodeIntegration, webSecurity: preferences.webSecurity };
     const invoke = (source, gesture = false) => window.webContents.executeJavaScript(source, gesture);
+    if (process.platform === 'win32') {
+      // Exercise the default renderer without forcing an unsafe GPU backend.
+      // A software-only host may decline WebGL. Always require a 2D readback.
+      summary.graphics = await bounded(invoke(`(() => {
+        const canvas = () => {
+          const c = document.createElement('canvas');
+          c.width = c.height = 1;
+          return c;
+        };
+        const ctx = canvas().getContext('2d');
+        ctx.fillStyle = '#00ff00';
+        ctx.fillRect(0, 0, 1, 1);
+        const canvas2D = ctx.getImageData(0, 0, 1, 1).data.join() === '0,255,0,255';
+        const gl = canvas().getContext('webgl');
+        if (!gl) return { canvas2D, webGL: 'unavailable' };
+        const program = gl.createProgram();
+        for (const [kind, source] of [
+          [gl.VERTEX_SHADER, 'void main(){gl_Position=vec4(0.,0.,0.,1.);gl_PointSize=1.;}'],
+          [gl.FRAGMENT_SHADER, 'precision mediump float;void main(){gl_FragColor=vec4(0.,1.,0.,1.);}']
+        ]) {
+          const shader = gl.createShader(kind);
+          gl.shaderSource(shader, source);
+          gl.compileShader(shader);
+          gl.attachShader(program, shader);
+        }
+        gl.linkProgram(program);
+        gl.useProgram(program);
+        gl.drawArrays(gl.POINTS, 0, 1);
+        const pixel = new Uint8Array(4);
+        gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+        return { canvas2D, webGL: pixel.join() === '0,255,0,255' ? 'passed' : 'failed' };
+      })()`), 15000, 'graphics_timeout');
+      if (!summary.graphics.canvas2D || summary.graphics.webGL === 'failed') throw Error('graphics_readback_failed');
+    }
     if (process.env.SEC_HUB_FFMPEG_MARKER) {
       // FFmpeg is delay-loaded on Windows. Decode known PCM data without
       // playback, network access, a microphone or sandbox changes.

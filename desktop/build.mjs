@@ -1,3 +1,4 @@
+import { buildHelper } from '../scripts/windows-helper.mjs';
 import { createHash } from 'node:crypto';
 import { constants, createReadStream, createWriteStream } from 'node:fs';
 import { access, chmod, copyFile, cp, lstat, mkdir, mkdtemp, open, readFile, readdir, realpath, rename, rm, rmdir, stat, symlink, utimes, writeFile } from 'node:fs/promises';
@@ -226,6 +227,10 @@ async function stageCodec(application, stage, cache, lock, target) {
 
 const projectNotices = ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md'];
 
+export function checkWindowsFiles(files) {
+  if (files.some(entry => /(^|[\\/])d3dcompiler[^/\\]*\.dll$/i.test(entry.path))) throw Error('App-local D3DCompiler is forbidden');
+}
+
 export async function verifyPackagedNotices({ resources, root = repository, electronLicenses }) {
   const osv = JSON.parse(await readFile(path.join(root, 'desktop/app/osv-lock.json'), 'utf8'));
   const references = [
@@ -265,6 +270,7 @@ export async function packAndVerify({ application, archive, target, expectedFile
       if (Math.abs(sourceDate.birthtimeMs - extractedDate.birthtimeMs) > 2000 || Math.abs(sourceDate.mtimeMs - extractedDate.mtimeMs) > 2000) throw new Error('Extracted app dates differ from the packaged app');
     }
     const files = await inventory(layout.application);
+    if (target === 'win32-x64') checkWindowsFiles(files);
     if (json(files) !== json(expectedFiles)) throw new Error('Extracted archive inventory differs from the final signed file inventory');
     if (electronLicenses) await verifyPackagedNotices({ resources: layout.resources, electronLicenses });
     // This is verification only: never strip metadata or re-sign extracted bytes.
@@ -334,10 +340,12 @@ async function stageOSV(resources, cache, target) {
 async function stageWindowsSafeIO(resources, stage) {
   const source = path.join(repository, 'src/native/windows-safe-io.c');
   const output = path.join(resources, 'core/src/native/windows-safe-io.exe');
-  await run('cl.exe', ['/nologo', '/std:c17', '/MT', '/W4', '/WX', '/O2', '/DUNICODE', '/D_UNICODE',
-    source, `/Fo${path.join(stage, 'windows-safe-io.obj')}`, `/Fe${output}`, 'advapi32.lib'], { cwd: stage });
+  const evidence = await buildHelper(source, output, path.join(stage, 'windows-safe-io.map'));
+  const dest = path.join(resources, 'licenses/windows/LLVM-MinGW.txt');
+  await mkdir(path.dirname(dest), { recursive: true });
+  await copyFile(path.join(repository, 'desktop/licenses/LLVM-MinGW.txt'), dest);
   await regularFile(output);
-  return { path: slash(path.relative(resources, output)), sha256: await hashFile(output) };
+  return { ...evidence, path: slash(path.relative(resources, output)), sha256: await hashFile(output) };
 }
 async function setPlist(plist, key, value) {
   await run('/usr/libexec/PlistBuddy', ['-c', `Set :${key} ${value}`, plist]);
@@ -556,6 +564,7 @@ async function buildPackage({ target, out, cache, allowDirty, macSignIdentity, n
     if (!/^\d+\.\d+\.\d+$/.test(appVersion)) throw new Error('Unexpected desktop version');
     if (macArchitectures.has(target)) await rebrandMac(layout.application, appVersion);
     else {
+      await rm(path.join(layout.application, 'd3dcompiler_47.dll'));
       await rename(path.join(layout.application, 'electron.exe'), layout.executable);
       await copyFile(path.join(branding, 'app-icon.ico'), path.join(layout.resources, 'app-icon.ico'));
       try { await rename(path.join(layout.application, 'electron_wer.dll'), path.join(layout.application, 'Sec Hub_wer.dll')); }
@@ -570,6 +579,11 @@ async function buildPackage({ target, out, cache, allowDirty, macSignIdentity, n
     const bundledTools = { osv: await stageOSV(layout.resources, cache, target) };
     const windowsSafeIO = target === 'win32-x64' ? await stageWindowsSafeIO(layout.resources, stage) : undefined;
     const licenses = [];
+    if (windowsSafeIO) {
+      const name = 'resources/licenses/windows/LLVM-MinGW.txt';
+      const file = path.join(layout.application, name);
+      licenses.push({ path: name, size: (await stat(file)).size, sha256: await hashFile(file) });
+    }
     for (const name of licenseFiles) {
       const destination = path.join(layout.resources, 'licenses/electron', name);
       await mkdir(path.dirname(destination), { recursive: true }); await copyFile(path.join(extracted, name), destination);
@@ -637,6 +651,7 @@ async function buildPackage({ target, out, cache, allowDirty, macSignIdentity, n
     const finalSource = await gitState();
     if (finalSource.commit !== source.commit || finalSource.status !== source.status) throw new Error('Source checkout changed during packaging; rebuild from frozen source');
     const files = await inventory(layout.application);
+    if (target === 'win32-x64') checkWindowsFiles(files);
     const basename = `sec-hub-desktop-${appMetadata.version}-${target}-${developerId ? (notarization ? 'notarized-' : 'developer-id-') : ''}${label}`;
     const archive = path.join(out, `${basename}.zip`);
     const stagingArchive = macArchitectures.has(target) ? path.join(stage, path.basename(archive)) : archive;

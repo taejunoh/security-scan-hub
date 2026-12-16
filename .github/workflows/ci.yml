@@ -76,6 +76,8 @@ jobs:
           node-version: ${{ matrix.node }}
           architecture: x64
           package-manager-cache: false
+      - name: Verify and extract LLVM-MinGW UCRT x64
+        run: python scripts/setup-windows-llvm.py
       - name: Build the native Windows safe I/O helper and directory probe
         id: windows-native-build
         shell: cmd
@@ -83,21 +85,16 @@ jobs:
           CI_ARTIFACT_DIR: ${{ runner.temp }}/sec-hub-ci-evidence
         run: |
           @echo off
-          set "SEC_HUB_VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
-          for /f "delims=" %%I in ('"%SEC_HUB_VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath') do set "SEC_HUB_VS=%%I"
-          if not defined SEC_HUB_VS exit /b 1
-          call "%SEC_HUB_VS%\Common7\Tools\VsDevCmd.bat" -no_logo -arch=x64 -host_arch=x64 || exit /b 1
           cd /d "%GITHUB_WORKSPACE%" || exit /b 1
           mkdir "%CI_ARTIFACT_DIR%" || exit /b 1
           if exist "src\native\windows-safe-io.exe" del /f /q "src\native\windows-safe-io.exe"
           if exist "src\native\windows-safe-io.exe" exit /b 1
-          set "SEC_HUB_CL_FLAGS=/nologo /std:c17 /MT /W4 /WX /O2 /DUNICODE /D_UNICODE"
-          cl.exe %SEC_HUB_CL_FLAGS% /Fo"%RUNNER_TEMP%\windows-safe-io.obj" /Fe"src\native\windows-safe-io.exe" "src\native\windows-safe-io.c" advapi32.lib > "%CI_ARTIFACT_DIR%\windows-helper-build.log" 2>&1
+          node scripts/windows-helper.mjs "src\native\windows-safe-io.c" "src\native\windows-safe-io.exe" "%RUNNER_TEMP%\windows-safe-io.map" > "%CI_ARTIFACT_DIR%\windows-helper-build.log" 2>&1
           set "SEC_HUB_BUILD_STATUS=%ERRORLEVEL%"
           type "%CI_ARTIFACT_DIR%\windows-helper-build.log"
           if not "%SEC_HUB_BUILD_STATUS%"=="0" exit /b %SEC_HUB_BUILD_STATUS%
           if not exist "src\native\windows-safe-io.exe" exit /b 1
-          cl.exe %SEC_HUB_CL_FLAGS% /Fo"%RUNNER_TEMP%\windows-directory-pin.obj" /Fe"%RUNNER_TEMP%\windows-directory-pin.exe" "test\windows-directory-pin.c" advapi32.lib > "%CI_ARTIFACT_DIR%\windows-directory-pin-build.log" 2>&1
+          node scripts/windows-helper.mjs "test\windows-directory-pin.c" "%RUNNER_TEMP%\windows-directory-pin.exe" "%RUNNER_TEMP%\windows-directory-pin.map" > "%CI_ARTIFACT_DIR%\windows-directory-pin-build.log" 2>&1
           set "SEC_HUB_BUILD_STATUS=%ERRORLEVEL%"
           type "%CI_ARTIFACT_DIR%\windows-directory-pin-build.log"
           if not "%SEC_HUB_BUILD_STATUS%"=="0" exit /b %SEC_HUB_BUILD_STATUS%

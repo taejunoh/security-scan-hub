@@ -12,7 +12,7 @@ The public Electron 45.1.0 Windows ZIP and Google OSV Scanner 2.7.0 Windows exec
 | `Sec Hub_wer.dll` | Electron `electron_wer.dll` | Preserve exact bytes |
 | `d3dcompiler_47.dll`, `dxcompiler.dll`, `ffmpeg.dll`, `vk_swiftshader.dll`, `vulkan-1.dll` | Electron distribution | Preserve exact bytes |
 | `resources/tools/osv/osv-scanner_windows_amd64.exe` | Google OSV Scanner 2.7.0 | Preserve exact bytes and runtime pin |
-| `resources/core/src/native/windows-safe-io.exe` | Sec Hub source compiled with x64 MSVC | Eligible for Sec Hub signing |
+| `resources/core/src/native/windows-safe-io.exe` | Sec Hub source compiled with x64 LLVM-MinGW UCRT | Eligible for Sec Hub signing |
 
 The OSV pin is 58,999,296 bytes and SHA-256 `9964ed64ec9a387391eb4cc006ad5c531154821aef29b793e02c448de4686438`. `verifiedOSV()` checks the pinned size and the full-file digest before the desktop app uses the scanner. Authenticode changes those bytes. Keep the existing runtime check and retain the upstream hash in build metadata. A Windows Authenticode signature on the Electron executable would not seal the adjacent app resources or their `desktop-build.json`. A digest copied into that JSON would not provide an independent runtime trust anchor. [Runtime check](../desktop/app/tools.mjs)
 

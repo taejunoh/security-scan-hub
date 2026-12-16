@@ -46,14 +46,12 @@ jobs:
           python -B test/prepare-codex-windows-plugin.test.py $archive 2>&1 |
             Tee-Object -FilePath (Join-Path $evidence 'codex-bom-overlay-test.log')
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify and extract LLVM-MinGW UCRT x64
+        run: python scripts/setup-windows-llvm.py
       - name: Build the Windows x64 desktop app
         shell: cmd
         run: |
           @echo off
-          set "SEC_HUB_VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
-          for /f "delims=" %%I in ('"%SEC_HUB_VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath') do set "SEC_HUB_VS=%%I"
-          if not defined SEC_HUB_VS exit /b 1
-          call "%SEC_HUB_VS%\Common7\Tools\VsDevCmd.bat" -no_logo -arch=x64 -host_arch=x64 || exit /b 1
           cd /d "%GITHUB_WORKSPACE%" || exit /b 1
           node desktop/build.mjs --target win32-x64 --out "%RUNNER_TEMP%\sec-hub-msix-build\desktop" --cache "%RUNNER_TEMP%\sec-hub-msix-build\cache" > "%RUNNER_TEMP%\sec-hub-msix-evidence\desktop-build.log" 2>&1
           set "SEC_HUB_BUILD_STATUS=%ERRORLEVEL%"

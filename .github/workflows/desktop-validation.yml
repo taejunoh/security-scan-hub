@@ -2,6 +2,11 @@ name: Desktop validation only
 
 on:
   workflow_dispatch:
+    inputs:
+      windows_only:
+        description: Validate only Windows x64
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -12,6 +17,7 @@ concurrency:
 
 jobs:
   macos:
+    if: ${{ !inputs.windows_only }}
     name: Desktop / macOS ${{ matrix.arch }}
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -79,14 +85,12 @@ jobs:
           New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/sec-hub-desktop-evidence" | Out-Null
           node -e "if(process.platform!=='win32'||process.arch!=='x64')process.exit(1)"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify and extract LLVM-MinGW UCRT x64
+        run: python scripts/setup-windows-llvm.py
       - name: Build clean source with verified official runtime and native helper
         shell: cmd
         run: |
           @echo off
-          set "SEC_HUB_VSWHERE=%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe"
-          for /f "delims=" %%I in ('"%SEC_HUB_VSWHERE%" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath') do set "SEC_HUB_VS=%%I"
-          if not defined SEC_HUB_VS exit /b 1
-          call "%SEC_HUB_VS%\Common7\Tools\VsDevCmd.bat" -no_logo -arch=x64 -host_arch=x64 || exit /b 1
           cd /d "%GITHUB_WORKSPACE%" || exit /b 1
           node desktop/build.mjs --target win32-x64 --out "%RUNNER_TEMP%\sec-hub-desktop-build" --cache "%RUNNER_TEMP%\sec-hub-electron-cache" > "%RUNNER_TEMP%\sec-hub-desktop-evidence\build.log" 2>&1
           set "SEC_HUB_BUILD_STATUS=%ERRORLEVEL%"

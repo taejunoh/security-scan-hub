@@ -2,7 +2,8 @@ import { access, chmod, copyFile, lstat, mkdir, mkdtemp, open, readFile, readdir
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { connect } from 'node:net';
-import { spawn } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
+import { promisify } from 'node:util';
 import { validatePaths } from './build.mjs';
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -41,6 +42,23 @@ async function terminate(child) {
     try { process.kill(-child.pid, 'SIGKILL'); } catch (error) { if (error.code !== 'ESRCH') throw error; }
   }
 }
+export async function checkNoBundledCompiler(directory) {
+  for (const entry of await readdir(directory, { withFileTypes: true })) {
+    if (/^d3dcompiler.*\.dll$/i.test(entry.name)) throw new Error('App-local D3DCompiler is prohibited');
+    if (entry.isDirectory()) await checkNoBundledCompiler(path.join(directory, entry.name));
+  }
+}
+
+async function observeWindowsGraphics(executable, pid) {
+  const script = await readFile(new URL('./windows-graphics.ps1', import.meta.url), 'utf8');
+  const { stdout } = await promisify(execFile)(path.join(process.env.SystemRoot, 'System32/WindowsPowerShell/v1.0/powershell.exe'),
+    ['-NoProfile', '-NonInteractive', '-Command', script], {
+      env: { ...process.env, HUB_GRAPHICS_PID: String(pid), HUB_GRAPHICS_EXE: executable },
+      windowsHide: true, timeout: 35_000, maxBuffer: 64 * 1024,
+    });
+  return JSON.parse(stdout);
+}
+
 export async function smoke({ executable, out, timeoutMs = 180_000 }) {
   if (!path.isAbsolute(executable ?? '') || !path.isAbsolute(out ?? '')) throw new Error('--executable and --out must be absolute paths');
   await validatePaths({ repository, out, cache: out });
@@ -54,6 +72,7 @@ export async function smoke({ executable, out, timeoutMs = 180_000 }) {
   const harness = await realpath(await mkdtemp(path.join(out, 'private-smoke-'))); await chmod(harness, 0o700);
   let fixtureNode = await realpath(process.execPath);
   if (process.platform === 'win32') {
+    await checkNoBundledCompiler(path.dirname(executable));
     // The fixture executable must satisfy the same ACL checks as user tools.
     fixtureNode = path.join(harness, 'node.exe');
     await copyFile(process.execPath, fixtureNode);
@@ -67,6 +86,9 @@ export async function smoke({ executable, out, timeoutMs = 180_000 }) {
   catch (error) { await stdout.close(); throw error; }
   const startedAt = new Date().toISOString();
   const child = spawn(executable, ['--sec-hub-smoke'], { env, cwd: path.dirname(executable), stdio: ['ignore', stdout.fd, stderr.fd], detached: process.platform !== 'win32', windowsHide: false });
+  const observation = process.platform === 'win32' && child.pid
+    ? observeWindowsGraphics(executable, child.pid).catch(error => ({ error }))
+    : undefined;
   let timedOut = false;
   let exit;
   try {
@@ -85,6 +107,11 @@ export async function smoke({ executable, out, timeoutMs = 180_000 }) {
     validateSummary(summary, lock, `${process.platform}-${process.arch}`);
     for (const url of summary.urls) await assertClosedPort(url);
     const evidence = { status: 'passed', executable, args: ['--sec-hub-smoke'], startedAt, completedAt: new Date().toISOString(), observedPrimaryExit: exit, observedSecondaryExit: summary.secondary, independentClosedPorts: summary.urls, summaryPath, summary };
+    if (observation) {
+      const graphics = await observation;
+      if (graphics.error) throw graphics.error;
+      evidence.windowsGraphics = { ...graphics, bundledCompiler: false };
+    }
     await writeFile(path.join(out, 'smoke-evidence.json'), `${JSON.stringify(evidence, null, 2)}\n`);
     return evidence;
   } catch (error) {

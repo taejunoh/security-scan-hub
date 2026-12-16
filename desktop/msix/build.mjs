@@ -4,7 +4,7 @@ import { copyFile, cp, lstat, mkdir, mkdtemp, readdir, readFile, realpath, rm, s
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { codecPin, verifyArchive, verifyPackagedNotices } from '../build.mjs';
+import { checkWindowsFiles, codecPin, verifyArchive, verifyPackagedNotices } from '../build.mjs';
 
 const repository = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
 const logoNames = ['Square44x44Logo.png', 'StoreLogo.png', 'Square150x150Logo.png'];
@@ -125,6 +125,9 @@ export async function buildMsix({ source, out, identityName, publisher, publishe
   const ffmpeg = codecPin(runtime, 'win32-x64');
   await verifyArchive(path.join(actualSource, 'ffmpeg.dll'), ffmpeg.library);
   const inventory = await sourceInventory(actualSource);
+  checkWindowsFiles(inventory);
+  if (await hashFile(path.join(actualSource, 'resources/licenses/windows/LLVM-MinGW.txt')) !==
+      await hashFile(path.join(repository, 'desktop/licenses/LLVM-MinGW.txt'))) throw Error('Windows helper notices differ');
   const payloadSha256 = createHash('sha256').update(`${JSON.stringify(inventory)}\n`).digest('hex');
   await mkdir(out, { recursive: true });
   const actualOut = await realpath(out);

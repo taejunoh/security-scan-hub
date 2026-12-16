@@ -215,7 +215,10 @@ def run(manifest, archive, expected, work, cache, mingw, nasm, installed, msix):
                 print('Controller initialization failed:', b'Desktop scan initialization failed' in stderr, flush=True)
                 shutil.copytree(smoke, work / (stage + '-failure'))
                 return None, mapped
-            return json.loads((Path(smoke) / 'smoke-evidence.json').read_bytes()), mapped
+            result = json.loads((Path(smoke) / 'smoke-evidence.json').read_bytes())
+            if not mac:
+                print(stage, 'Windows graphics:', result['windowsGraphics'], flush=True)
+            return result, mapped
 
     evidence, mapped = smoke_test(executable, 'modified', env)
     if not evidence and not mac:

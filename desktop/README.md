@@ -110,8 +110,14 @@ tickets. The Windows ZIP is unsigned, so Windows may show an unknown publisher w
 
 For maintainers, build on the matching OS and architecture with
 `node desktop/build.mjs --target <darwin-arm64|darwin-x64|win32-x64> --out <absolute-empty-output> --cache <absolute-cache>`.
-Windows x64 packaging requires an x64 Visual Studio Developer Command Prompt,
-MSVC, and the Windows SDK. `node desktop/smoke.mjs --executable <absolute-packaged-app> --out <absolute-empty-evidence-directory>`
+For Windows x64, extract [LLVM-MinGW 20261215 UCRT](https://github.com/mstorsjo/llvm-mingw/releases/download/20261215/llvm-mingw-20261215-ucrt-x86_64.zip)
+and verify the ZIP SHA-256 against [the Windows runtime notices](licenses/LLVM-MinGW.txt).
+Put its `bin` directory first on PATH so `x86_64-w64-mingw32-clang` resolves
+to this build. The helper targets the Windows system UCRT. Leave
+`d3dcompiler_47.dll` out of the app and use the Windows system copy.
+MSIX packaging also requires the Windows SDK.
+
+`node desktop/smoke.mjs --executable <absolute-packaged-app> --out <absolute-empty-evidence-directory>`
 checks the packaged scan and shutdown; its fixture scan needs network access to
 OSV.
 
