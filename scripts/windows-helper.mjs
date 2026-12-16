@@ -16,6 +16,12 @@ export function checkImports(headers) {
   return imports;
 }
 
+export function checkLinkMap(link) {
+  // LLD's COFF map lists archive members such as lib64_libmingw32_a-xthdloc.o.
+  if (!/libmingw32_a-[^\s]+\.o:/i.test(link) || !/crt2u\.o:/i.test(link) ||
+      /\b(?:libcmt|libvcruntime|libucrt)\.lib/i.test(link)) throw Error('Unexpected CRT link map');
+}
+
 export async function buildHelper(source, output, map) {
   const compiler = 'x86_64-w64-mingw32-clang.exe';
   const { stdout: version } = await execute(compiler, ['--version']);
@@ -24,7 +30,7 @@ export async function buildHelper(source, output, map) {
   const { stdout } = await execute('llvm-objdump.exe', ['-p', output]);
   const imports = checkImports(stdout);
   const link = await readFile(map, 'utf8');
-  if (!/mingw32\.a/i.test(link) || /\b(?:libcmt|libvcruntime|libucrt)\.lib/i.test(link)) throw Error('Unexpected CRT link map');
+  checkLinkMap(link);
   const evidence = { compiler: version.split(/\r?\n/)[0], imports };
   console.log(JSON.stringify(evidence));
   return evidence;

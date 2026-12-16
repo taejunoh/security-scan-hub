@@ -404,3 +404,11 @@ test('native helper requires system UCRT and rejects additional runtime DLLs', a
   assert.throws(() => checkImports(base), /imports/);
   assert.throws(() => checkImports(good + 'DLL Name: VCRUNTIME140.dll'), /imports/);
 });
+
+test('COFF map identifies MinGW startup and archive members', async () => {
+  const { checkLinkMap } = await import('../../scripts/windows-helper.mjs');
+  const map = 'lib/crt2u.o:(.text)\nlib64_libmingw32_a-xthdloc.o:(.text)';
+  checkLinkMap(map);
+  assert.throws(() => checkLinkMap(map + '\nlibvcruntime.lib'), /CRT link map/);
+  assert.throws(() => checkLinkMap('lib/crt2u.o:(.text)'), /CRT link map/);
+});
