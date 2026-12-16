@@ -8,7 +8,7 @@ const desktopMethods = ['getState', 'chooseFolder', 'startScan', 'getJob', 'canc
 const setupLabels = { install: '설치 안내', sign_in: '로그인 안내' };
 const installationLabels = { installed: '설치 감지됨', missing: '설치를 감지하지 못함', unknown: '설치 상태 미확인' };
 const authenticationLabels = { unknown: '로그인 미확인', not_required: '로그인 필요 없음' };
-const desktopToolNames = { osv: 'OSV Scanner', skillspector: 'SkillSpector', 'codex-security': 'Codex Security', 'open-code-review': 'Open Code Review', cloudflare: 'Cloudflare Security Audit', anthropic: 'Anthropic Defending Code', php2shell: 'PHP2Shell Checker' };
+const desktopToolNames = { osv: 'OSV Scanner', skillspector: 'SkillSpector', 'codex-security': 'Codex Security', 'open-code-review': 'Open Code Review', cloudflare: 'Cloudflare Security Audit', php2shell: 'PHP2Shell Checker' };
 const desktopToolGuides = {
   osv: 'OSV Scanner를 설치한 뒤 도구 상태를 다시 확인하세요.',
   skillspector: 'SkillSpector를 설치하고 루트에 SKILL.md가 있는 폴더를 선택하세요. 정적 분석 모드로 실행합니다.',
@@ -16,7 +16,7 @@ const desktopToolGuides = {
   'open-code-review': 'Open Code Review CLI를 설치하고 사용할 모델 제공업체의 인증과 모델을 설정하세요.',
   php2shell: 'Node.js와 공식 검사 스크립트를 설치하고 설정 파일에 절대 경로를 지정하세요.',
   cloudflare: 'Codex CLI에 로그인하고 공식 감사 스킬과 작업 디렉터리를 설정 파일에 지정하세요.',
-  anthropic: 'Claude Code에 로그인하고 공식 하네스와 작업 디렉터리를 설정 파일에 지정하세요.',
+  anthropic: '이 컴퓨터의 Claude Code에서 직접 로그인하세요. 이 앱에 비밀번호나 API 키를 입력하지 마세요. 설정 파일에 공식 하네스와 작업 폴더를 지정하세요.',
 };
 const unavailableLabels = {
   platform_unsupported: '이 플랫폼에서 사용할 수 없습니다.',
@@ -25,7 +25,9 @@ const unavailableLabels = {
   configuration_invalid: '도구 설정을 확인하세요.',
   node_required: '이 도구를 실행하려면 Node.js 22 이상이 필요합니다.',
 };
-export const desktopToolName = (id) => Object.hasOwn(desktopToolNames, id) ? desktopToolNames[id] : id;
+export const desktopToolName = (id, locale = 'en') => id === 'anthropic'
+  ? translate(locale, '정적 코드 검토')
+  : Object.hasOwn(desktopToolNames, id) ? desktopToolNames[id] : id;
 
 export function consumeExecutionSession({ location, history, storage }) {
   const hash = location.hash;
@@ -73,6 +75,8 @@ const errors = {
   reports_failed: '보고서 저장에 실패했습니다. 결과를 반영할 수 없습니다.',
 };
 const desktopErrors = {
+  review_login_unknown: 'Claude Code 로그인 상태를 확인할 수 없습니다. 설치 버전과 로그인을 확인하거나 정적 코드 검토를 제외하고 다시 시도하세요.',
+  review_login_required: 'Claude Code에서 직접 로그인한 뒤 검사를 다시 시작하세요.',
   demo_unavailable: '예제 검사를 준비하지 못했습니다. 앱을 다시 열거나 직접 만든 앱을 검사하세요.',
   target_not_found: '검사할 폴더를 먼저 선택하세요.',
   target_unavailable: '이 폴더를 열 수 없습니다. 접근할 수 있는 프로젝트 폴더를 선택하세요.',
@@ -385,7 +389,7 @@ export function initializeExecutionView({ document, window, getLocale, applyCata
         const row = make('tr', 'tools-row');
         const name = make('th');
         name.scope = 'row';
-        name.append(make('strong', '', desktopToolName(tool.id)), make('span', 'tools-page-note', Object.hasOwn(scopes, tool.id) ? scopes[tool.id] : ''));
+        name.append(make('strong', '', desktopToolName(tool.id, getLocale())), make('span', 'tools-page-note', Object.hasOwn(scopes, tool.id) ? scopes[tool.id] : ''));
         const installation = make('td');
         const state = ready ? copy('사용 가능', 'Available')
           : tool.unavailableReason === 'platform_unsupported' ? copy('지원 안 됨', 'Unsupported')
@@ -397,7 +401,7 @@ export function initializeExecutionView({ document, window, getLocale, applyCata
         const action = make('td');
         const toggle = make('button', 'quiet-button tools-guide-toggle', ready ? copy('사용 방법', 'How to use') : copy('설치 안내', 'Setup guide'));
         toggle.type = 'button';
-        toggle.ariaLabel = `${desktopToolName(tool.id)} ${toggle.textContent}`;
+        toggle.ariaLabel = `${desktopToolName(tool.id, getLocale())} ${toggle.textContent}`;
         const details = make('tr', 'tools-guide');
         details.id = `tools-guide-${index}`;
         details.hidden = !expandedGuides.has(tool.id);
@@ -498,7 +502,8 @@ export function initializeExecutionView({ document, window, getLocale, applyCata
           });
           heading.append(checkbox);
         }
-        heading.append(make('strong', '', desktopToolName(tool.id)));
+        const title = make('strong');
+        heading.append(title);
         const scope = tool.id === 'osv' ? '기본 검사' : !tool.selectable ? '이 앱에서 실행할 수 없음' : '';
         const scopeBadge = scope ? make('span', 'scan-tool-scope') : null;
         if (scopeBadge) heading.append(scopeBadge);
@@ -519,11 +524,12 @@ export function initializeExecutionView({ document, window, getLocale, applyCata
         reason.hidden = !reasonKey;
         row.append(heading, installation, authentication, actions, guide, reason);
         $(tool.id === 'osv' ? 'desktop-tools' : 'desktop-optional-tools').append(row);
-        readinessNodes.set(tool.id, { checkbox, scope, scopeBadge, installation, authentication, buttons, guide, guideKey, reason, reasonKey });
+        readinessNodes.set(tool.id, { checkbox, title, scope, scopeBadge, installation, authentication, buttons, guide, guideKey, reason, reasonKey });
       }
     }
     for (const tool of readiness) {
-      const { checkbox, scope, scopeBadge, installation, authentication, buttons, guide, guideKey, reason, reasonKey } = readinessNodes.get(tool.id);
+      const { checkbox, title, scope, scopeBadge, installation, authentication, buttons, guide, guideKey, reason, reasonKey } = readinessNodes.get(tool.id);
+      title.textContent = desktopToolName(tool.id, getLocale());
       if (scopeBadge) scopeBadge.textContent = t(scope);
       guide.textContent = t(guideKey);
       reason.textContent = t(reasonKey);
@@ -611,7 +617,7 @@ export function initializeExecutionView({ document, window, getLocale, applyCata
       const badges = $('execution-tool-status');
       badges.hidden = job.progress.tools.length === 0;
       badges.replaceChildren();
-      for (const tool of job.progress?.tools ?? []) badges.append(make('li', 'tag', `${desktop ? desktopToolName(tool.id) : tool.id} · ${(['pending', 'checking', 'scanning'].includes(tool.status) ? t({ pending: '대기 중', checking: '확인 중', scanning: '검사 중' }[tool.status]) : toolStatusLabel(tool.status, getLocale()))}`));
+      for (const tool of job.progress?.tools ?? []) badges.append(make('li', 'tag', `${desktop ? desktopToolName(tool.id, getLocale()) : tool.id} · ${(['pending', 'checking', 'scanning'].includes(tool.status) ? t({ pending: '대기 중', checking: '확인 중', scanning: '검사 중' }[tool.status]) : toolStatusLabel(tool.status, getLocale()))}`));
     }
     $('execution-quota').hidden = !quotaReached;
     $('execution-quota').textContent = t(desktop ? '이 세션의 검사 한도에 도달했습니다. Security Scan Hub를 다시 여세요.' : '이 세션의 검사 한도에 도달했습니다. 운영자가 서버를 다시 시작해야 합니다.');

@@ -80,7 +80,7 @@ const wideResults = () => window.matchMedia('(min-width: 860px)').matches;
 const severityKeys = { critical: '치명적', high: '높음', medium: '보통', low: '낮음', info: '정보', unknown: '알 수 없음' };
 const severityName = (severity) => t(severityKeys[severity]);
 const packageLabel = ({ name, version }) => name && (version ? `${name} ${version}` : name);
-const toolName = desktopToolName;
+const toolName = (id) => desktopToolName(id, locale);
 function projectName({ target, projectKind }) {
   if (projectKind === 'demo') return t('예제 프로젝트');
   const path = target?.path;

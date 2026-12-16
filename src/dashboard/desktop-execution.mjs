@@ -1,3 +1,4 @@
+import { checkClaudeLogin } from '../agents/claude-auth.mjs';
 import { randomUUID } from 'node:crypto';
 import { opendir } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join } from 'node:path';
@@ -42,7 +43,7 @@ function phpEndpoint(value) {
 
 /** Main-process entry point. Executable paths and configuration never come from HTTP or IPC arguments. */
 export async function createDesktopScanController({
-  runs, pickFolder, pickConfig, pickNode, inspectTools, loadDemo, getBundledOSV, confirmAI, openExternal, refreshCatalog, scan, report,
+  runs, pickFolder, pickConfig, pickNode, inspectTools, checkLogin = checkClaudeLogin, loadDemo, getBundledOSV, confirmAI, openExternal, refreshCatalog, scan, report,
 }) {
   const rootIdentity = await directoryIdentity(runs, true);
   const demoRoot = join(dirname(rootIdentity.path), 'demo-projects');
@@ -222,6 +223,12 @@ export async function createDesktopScanController({
         const nodeExecutable = tools.find(tool => tool.nodeExecutable)?.nodeExecutable;
         if (nodeExecutable && !await verifyDesktopNode(nodeExecutable, shutdown.signal)) return problem('node_unavailable');
         if (!canUse(current)) return problem('forbidden');
+        const reviewer = tools.find(tool => tool.id === 'anthropic');
+        if (reviewer) {
+          const login = await checkLogin(reviewer, shutdown.signal);
+          if (!canUse(current)) return problem('forbidden');
+          if (login !== 'authenticated') return problem(login === 'signed_out' ? 'review_login_required' : 'review_login_unknown');
+        }
         const config = { tools: Object.fromEntries(tools.map(({ id, command, args, scanOptions, agentOptions }) => [
           id, { command, ...(args ? { args } : {}), ...(scanOptions ? { scanOptions } : {}), ...(agentOptions ? { agentOptions } : {}) },
         ])) };

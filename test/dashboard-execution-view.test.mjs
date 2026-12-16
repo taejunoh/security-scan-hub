@@ -329,6 +329,20 @@ test('desktop presents install and authentication separately and sends AI tools 
   assert.equal(consent.checked, false);
 });
 
+test('static review uses neutral localized labels and directs sign-in to the local CLI', async () => {
+  const tools = [localTool, { ...aiTool, id: 'anthropic' }];
+  const h = nativeHarness({ getState: () => desktopState({ tools }) });
+  await h.settle();
+  const row = h.node('desktop-optional-tools').children[0];
+  const [checkbox, title] = row.children[0].children;
+  assert.equal(title.textContent, 'Static code review');
+  assert.match(row.children[4].textContent, /directly through Claude Code.*Do not enter passwords or API keys/);
+  h.setLocale('ko');
+  assert.equal(title.textContent, '정적 코드 검토');
+  assert.match(row.children[4].textContent, /Claude Code에서 직접 로그인.*API 키를 입력하지 마세요/);
+  assert.equal(row.children[0].children[0], checkbox);
+});
+
 test('desktop selects seven ready tools, requires a PHP URL and AI consent, and sends a single request', async () => {
   const toolIds = ['osv', 'skillspector', 'codex-security', 'open-code-review', 'php2shell', 'cloudflare', 'anthropic'];
   const tools = toolIds.map((id) => ({ ...(['osv', 'skillspector', 'php2shell'].includes(id) ? localTool : aiTool), id }));

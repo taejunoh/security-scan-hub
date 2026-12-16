@@ -250,6 +250,7 @@ test('one native config selection passes all seven adapters and the explicit end
   const started = new Promise((resolve) => { received = resolve; });
   let consent;
   const { host, root, target } = await fixture(t, {
+    checkLogin: async () => 'authenticated',
     pickConfig: async () => chosen,
     pickNode: async () => node,
     inspectTools: async ({ config } = {}) => Object.entries(config?.tools ?? {}).map(([id, tool]) => ({
@@ -499,4 +500,23 @@ test('IPC sender validation rejects foreign contents, sessions, origins and subf
   }
   frame.url = 'http://127.0.0.1:31415/';
   assert.equal(isTrustedSender(valid, contents, session, activeUrl), false);
+});
+
+test('static review checks sign-in only after consent and never starts a job on a failed check', async t => {
+  let consent = false, login = 'signed_out', calls = 0;
+  const { host, scans } = await fixture(t, {
+    inspectTools: async () => [{ id: 'anthropic', command: process.execPath, installation: 'installed', ai: true }],
+    confirmAI: async () => consent,
+    checkLogin: async () => { calls++; return login; },
+  });
+  await host.chooseFolder();
+  const request = { toolIds: ['anthropic'], aiConsent: true };
+  assert.equal((await host.startScan(request)).error.code, 'ai_consent_required');
+  assert.equal(calls, 0);
+  consent = true;
+  assert.equal((await host.startScan(request)).error.code, 'review_login_required');
+  login = 'unknown';
+  assert.equal((await host.startScan(request)).error.code, 'review_login_unknown');
+  assert.equal(calls, 2);
+  assert.equal(scans.length, 0);
 });

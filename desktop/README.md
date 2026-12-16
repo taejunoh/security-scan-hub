@@ -44,7 +44,7 @@ that OSV checked.
 | Alibaba Open Code Review | [Install Open Code Review](https://github.com/alibaba/open-code-review), then [configure your provider](https://github.com/alibaba/open-code-review/blob/main/pages/src/content/docs/en/cli-reference.md#ocr-auth). ChatGPT sign-in for this tool is a separate flow. |
 | OpenAI PHP2Shell Checker | [Get the checker](https://github.com/openai/php2shell-checker) and configure Node.js with the absolute path to `phpcheck.js`. No account required. Use an authorized URL without secrets. |
 | Cloudflare Security Audit Skill | [Get the official skill](https://github.com/cloudflare/security-audit-skill) at the example revision. Install and sign in to Codex CLI 0.164.0 on macOS, then configure the checkout and a separate work folder. |
-| Anthropic Defending Code | [Get the official harness](https://github.com/anthropics/defending-code-reference-harness) at the example revision and [set up and sign in to Claude Code](https://code.claude.com/docs/en/setup). Configure the checkout and a separate work folder. The app runs the static `/vuln-scan` skill. |
+| Static code review | [Get the official harness](https://github.com/anthropics/defending-code-reference-harness) at the example revision and [set up and sign in to Claude Code](https://code.claude.com/docs/en/setup). Configure the checkout and a separate work folder. After AI consent, the app checks the local Claude Code login before starting the selected tools. Sign in directly in Claude Code. The app does not forward API keys or cloud credentials from your shell. If the check fails, retry after signing in or deselect this tool. The app runs the static `/vuln-scan` skill. |
 
 ### Windows Codex Security 0.7.0 setup
 

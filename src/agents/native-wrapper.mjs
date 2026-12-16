@@ -1,3 +1,4 @@
+import { claudeEnvironment } from './claude-auth.mjs';
 import {createAnthropicRegistration,verifyStagedRegistration,validateAnthropicRegistration,registrationFiles} from './anthropic-registration.mjs';
 // Trusted parent supervisor: models never write this wrapper's retained manifest.
 // Native descendants inherit the core wrapper process group; its wall timeout kills all.
@@ -72,9 +73,8 @@ async function main(){
     }
     manifest.invocation={command:cfg.command,args:[...cfg.args,...args],cwd};
     if(prompt)manifest.promptSha256=sha256(prompt);
-    const env={PATH:process.env.PATH,HOME:process.env.HOME,TMPDIR:stage,LANG:'en_US.UTF-8',CLAUDE_CODE_DISABLE_AUTO_MEMORY:'1',CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD:'0'};
+    const env=cfg.id==='anthropic'?claudeEnvironment(stage):{PATH:process.env.PATH,HOME:process.env.HOME,TMPDIR:stage,LANG:'en_US.UTF-8',CLAUDE_CODE_DISABLE_AUTO_MEMORY:'1',CLAUDE_CODE_ADDITIONAL_DIRECTORIES_CLAUDE_MD:'0'};
     // Native backends discover their existing login internally. No credential material is read or copied.
-    if(cfg.id==='anthropic'&&process.env.USER)env.USER=process.env.USER;
     if(cfg.id==='cloudflare'&&process.env.CODEX_HOME)env.CODEX_HOME=process.env.CODEX_HOME;
     checkInterrupted();const version=await execute(cfg.command,[...cfg.args,'--version'],{cwd,env,timeout:10000,maxBuffer:64*1024,signal:cancellation.signal});manifest.backendVersion=(version.stdout||version.stderr).trim().slice(0,500);
     if(cfg.id==='cloudflare'){
