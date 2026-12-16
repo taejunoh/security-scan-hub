@@ -412,3 +412,23 @@ test('COFF map identifies MinGW startup and archive members', async () => {
   assert.throws(() => checkLinkMap(map + '\nlibvcruntime.lib'), /CRT link map/);
   assert.throws(() => checkLinkMap('lib/crt2u.o:(.text)'), /CRT link map/);
 });
+
+test('Windows DXC is tied to one reviewed root DLL and complete notices', async t => {
+  const resources = await fixture(t);
+  const dir = path.join(resources, 'licenses/windows');
+  await mkdir(dir, { recursive: true });
+  const dxc = { path: 'dxcompiler.dll', sha256: build.dxcSha256 };
+  const verify = files => build.verifyWindowsPayload(files, resources);
+  for (const name of ['LLVM-MinGW.txt', 'DXC-LICENSE.txt', 'DXC-REGEX.txt', 'DXC-HLSL-LICENSE.txt', 'DXC-ThirdPartyNotices.txt']) {
+    await writeFile(path.join(dir, name), await readFile(path.join(repository, 'desktop/licenses', name)));
+  }
+  await verify([dxc]);
+  for (const files of [[], [{ ...dxc, sha256: '0'.repeat(64) }], [dxc, { ...dxc, path: 'nested/DXCompiler.dll' }]]) {
+    await assert.rejects(verify(files), /Windows DXC runtime/);
+  }
+  const notice = path.join(dir, 'DXC-ThirdPartyNotices.txt');
+  await writeFile(notice, 'incomplete');
+  await assert.rejects(verify([dxc]), /Windows notice differs/);
+  await rm(notice);
+  await assert.rejects(verify([dxc]), /ENOENT/);
+});

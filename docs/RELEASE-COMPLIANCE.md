@@ -78,3 +78,16 @@ publishing through an external account, directly uploading a release or
 changing these checks. Keep GitHub Releases, Homebrew and Store acquisitions
 paused independently. No evidence of a successful test grants permission to
 resume distribution.
+
+### Windows shader compiler notices
+
+Electron 45.1.0 x64 includes Dawn's `dxcompiler.dll`. The Windows ZIP, MSIX
+and private recipient kit include the [DXC license](../desktop/licenses/DXC-LICENSE.txt),
+[regex copyright](../desktop/licenses/DXC-REGEX.txt),
+[third-party notices](../desktop/licenses/DXC-ThirdPartyNotices.txt) and
+[HLSL header license](../desktop/licenses/DXC-HLSL-LICENSE.txt) under
+`licenses/windows` in the resources or kit directory. Review the
+[Dawn dependency pin](https://dawn.googlesource.com/dawn/+/1da41e55bb915dd03f61028fad64a99ee1786d48/DEPS)
+and [DXC sources](https://github.com/microsoft/DirectXShaderCompiler/tree/9757d44faa47de7e8d1bb731c30551ec608624f9)
+when the runtime changes. Check the DLL digest and all notices again.
+Windows supplies the separate legacy D3DCompiler at runtime.

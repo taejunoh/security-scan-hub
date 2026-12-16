@@ -227,6 +227,26 @@ async function stageCodec(application, stage, cache, lock, target) {
 
 const projectNotices = ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md'];
 
+// Electron 45.1.0 x64 ships Dawn's DXC, separate from the legacy Windows shader compiler.
+// https://github.com/microsoft/DirectXShaderCompiler/tree/9757d44faa47de7e8d1bb731c30551ec608624f9
+export const windowsNotices = Object.freeze(['LLVM-MinGW.txt', 'DXC-LICENSE.txt', 'DXC-REGEX.txt', 'DXC-ThirdPartyNotices.txt', 'DXC-HLSL-LICENSE.txt']);
+export const dxcSha256 = '241b17044a504593ee9e4ea2e706bdc75c025f6423d07481caa4f9a7d9250277';
+
+export async function verifyWindowsPayload(files, resources) {
+  checkWindowsFiles(files);
+  const compilers = files.filter(file => /(^|[\\/])dxcompiler\.dll$/i.test(file.path));
+  if (compilers.length !== 1 || compilers[0].path !== 'dxcompiler.dll' || compilers[0].sha256 !== dxcSha256) {
+    throw Error('Review changed or missing Windows DXC runtime');
+  }
+  for (const name of windowsNotices) {
+    const file = path.join(resources, 'licenses/windows', name);
+    await regularFile(file);
+    if (await hashFile(file) !== await hashFile(path.join(repository, 'desktop/licenses', name))) {
+      throw Error('Windows notice differs: ' + name);
+    }
+  }
+}
+
 export function checkWindowsFiles(files) {
   if (files.some(entry => /(^|[\\/])d3dcompiler[^/\\]*\.dll$/i.test(entry.path))) throw Error('App-local D3DCompiler is forbidden');
 }
@@ -270,7 +290,7 @@ export async function packAndVerify({ application, archive, target, expectedFile
       if (Math.abs(sourceDate.birthtimeMs - extractedDate.birthtimeMs) > 2000 || Math.abs(sourceDate.mtimeMs - extractedDate.mtimeMs) > 2000) throw new Error('Extracted app dates differ from the packaged app');
     }
     const files = await inventory(layout.application);
-    if (target === 'win32-x64') checkWindowsFiles(files);
+    if (target === 'win32-x64') await verifyWindowsPayload(files, layout.resources);
     if (json(files) !== json(expectedFiles)) throw new Error('Extracted archive inventory differs from the final signed file inventory');
     if (electronLicenses) await verifyPackagedNotices({ resources: layout.resources, electronLicenses });
     // This is verification only: never strip metadata or re-sign extracted bytes.
@@ -341,10 +361,6 @@ async function stageWindowsSafeIO(resources, stage) {
   const source = path.join(repository, 'src/native/windows-safe-io.c');
   const output = path.join(resources, 'core/src/native/windows-safe-io.exe');
   const evidence = await buildHelper(source, output, path.join(stage, 'windows-safe-io.map'));
-  const dest = path.join(resources, 'licenses/windows/LLVM-MinGW.txt');
-  await mkdir(path.dirname(dest), { recursive: true });
-  await copyFile(path.join(repository, 'desktop/licenses/LLVM-MinGW.txt'), dest);
-  await regularFile(output);
   return { ...evidence, path: slash(path.relative(resources, output)), sha256: await hashFile(output) };
 }
 async function setPlist(plist, key, value) {
@@ -580,9 +596,13 @@ async function buildPackage({ target, out, cache, allowDirty, macSignIdentity, n
     const windowsSafeIO = target === 'win32-x64' ? await stageWindowsSafeIO(layout.resources, stage) : undefined;
     const licenses = [];
     if (windowsSafeIO) {
-      const name = 'resources/licenses/windows/LLVM-MinGW.txt';
-      const file = path.join(layout.application, name);
-      licenses.push({ path: name, size: (await stat(file)).size, sha256: await hashFile(file) });
+      const destination = path.join(layout.resources, 'licenses/windows');
+      await mkdir(destination, { recursive: true });
+      for (const name of windowsNotices) {
+        const file = path.join(destination, name);
+        await copyFile(path.join(repository, 'desktop/licenses', name), file);
+        licenses.push({ path: slash(path.relative(layout.application, file)), size: (await stat(file)).size, sha256: await hashFile(file) });
+      }
     }
     for (const name of licenseFiles) {
       const destination = path.join(layout.resources, 'licenses/electron', name);
@@ -651,7 +671,7 @@ async function buildPackage({ target, out, cache, allowDirty, macSignIdentity, n
     const finalSource = await gitState();
     if (finalSource.commit !== source.commit || finalSource.status !== source.status) throw new Error('Source checkout changed during packaging; rebuild from frozen source');
     const files = await inventory(layout.application);
-    if (target === 'win32-x64') checkWindowsFiles(files);
+    if (target === 'win32-x64') await verifyWindowsPayload(files, layout.resources);
     const basename = `sec-hub-desktop-${appMetadata.version}-${target}-${developerId ? (notarization ? 'notarized-' : 'developer-id-') : ''}${label}`;
     const archive = path.join(out, `${basename}.zip`);
     const stagingArchive = macArchitectures.has(target) ? path.join(stage, path.basename(archive)) : archive;

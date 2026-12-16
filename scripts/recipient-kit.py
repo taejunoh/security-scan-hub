@@ -142,8 +142,12 @@ def assemble(manifest, output, cache, test_msix=None):
         app = manifest.parent / 'package'
         resources = (app / 'Sec Hub/resources' if meta['target'] == 'win32-x64'
                      else app / 'Security Scan Hub.app/Contents/Resources')
-        for name in ['electron/LICENSE', 'electron/LICENSES.chromium.html',
-                     'ffmpeg/COPYING.LGPLv2.1.txt', 'ffmpeg/FFmpeg.txt']:
+        notices = ['electron/LICENSE', 'electron/LICENSES.chromium.html',
+                   'ffmpeg/COPYING.LGPLv2.1.txt', 'ffmpeg/FFmpeg.txt']
+        if meta['target'] == 'win32-x64':
+            notices.extend('windows/' + name for name in
+                           ['LLVM-MinGW.txt', 'DXC-LICENSE.txt', 'DXC-REGEX.txt', 'DXC-ThirdPartyNotices.txt', 'DXC-HLSL-LICENSE.txt'])
+        for name in notices:
             dest = kit / 'licenses' / name
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(resources / 'licenses' / name, dest)

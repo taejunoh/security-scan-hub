@@ -3,7 +3,7 @@ import { lstat, readFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
-import { checkWindowsFiles, codecPath, codecPin, ffmpegNotices, inventory, platformLayout, verifyArchive, verifyPackagedNotices } from '../desktop/build.mjs';
+import { verifyWindowsPayload, windowsNotices, codecPath, codecPin, ffmpegNotices, inventory, platformLayout, verifyArchive, verifyPackagedNotices } from '../desktop/build.mjs';
 
 const repository = fileURLToPath(new URL('../', import.meta.url));
 const baseline = JSON.parse(await readFile(new URL('release-license-baseline.json', import.meta.url)));
@@ -75,8 +75,10 @@ export async function checkManifest(file) {
     'core/src/web/fonts/PretendardVariable.woff2': baseline.source['src/web/fonts/PretendardVariable.woff2'],
   };
   if (target === 'win32-x64') {
-    checkWindowsFiles(finalFiles);
-    required['licenses/windows/LLVM-MinGW.txt'] = sha256(await readFile(join(repository, 'desktop/licenses/LLVM-MinGW.txt')));
+    await verifyWindowsPayload(finalFiles, layout.resources);
+    for (const name of windowsNotices) {
+      required['licenses/windows/' + name] = sha256(await readFile(join(repository, 'desktop/licenses', name)));
+    }
     required['core/src/native/windows-safe-io.exe'] = manifest.windowsSafeIO?.sha256;
   }
   for (const path of ['LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.md', 'src/web/fonts/OFL.txt', 'src/agents/third-party/Cloudflare-MIT.txt']) {
