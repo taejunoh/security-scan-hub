@@ -47,9 +47,16 @@ try {
     throw 'D3DCompile export is missing'
   }
 } finally { [void][HubCompiler]::FreeLibrary($handle) }
+# Hosted shells can inherit a PSModulePath without the Get-FileHash module.
+$sha = [System.Security.Cryptography.SHA256]::Create()
+try {
+  $stream = [System.IO.File]::OpenRead($systemDll)
+  try { $digest = [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '') }
+  finally { $stream.Dispose() }
+} finally { $sha.Dispose() }
 [ordered]@{
   systemDll = $systemDll
-  systemSha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $systemDll).Hash
+  systemSha256 = $digest
   systemExport = 'D3DCompile'
   sampledProcesses = $observed.Count
   observedAppLoads = $loaded.Count
