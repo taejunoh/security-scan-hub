@@ -2,12 +2,12 @@
 
 **Seven security tools. One place to review the results.**
 
-Security Scan Hub is a desktop app that brings together dependency checks,
-code reviews, and AI security scans. Scan a project's source folder, see which
-checks ran, and review findings and recommended next steps in one place.
-Reports are also available as HTML, JSON, and SARIF.
+Security Scan Hub lets you run up to seven configured security tools together
+on macOS and up to five on Windows. See which checks ran, review the evidence
+for each finding and decide what to fix first. Export reports as HTML, JSON or SARIF.
 
-The screenshots show the current source build. Earlier desktop releases may use different labels.
+**New desktop downloads are temporarily paused.** You can still use an existing
+installation or [run the CLI from source](#install-and-run).
 
 ![Home with folder selection and an example scan](docs/images/onboarding-welcome-en.png)
 
@@ -21,27 +21,29 @@ The screenshots show the current source build. Earlier desktop releases may use 
 | [Alibaba Open Code Review](https://github.com/alibaba/open-code-review) | Reviews code for security and correctness issues. |
 | [OpenAI PHP2Shell Checker](https://github.com/openai/php2shell-checker) | Checks a supplied URL's headers for signs of affected PHP versions. |
 | [Cloudflare Security Audit Skill](https://github.com/cloudflare/security-audit-skill) | Runs a security audit workflow through Codex CLI. |
-| [Anthropic Defending Code Reference Harness](https://github.com/anthropics/defending-code-reference-harness) | Runs Claude Code's `/vuln-scan` skill in static mode. |
+| Static code review | Runs the [Defending Code Reference Harness](https://github.com/anthropics/defending-code-reference-harness) through Claude Code using `/vuln-scan` in static mode. |
 
-OSV Scanner is included for a first scan. Other tools need separate setup.
-Some require sign-in. AI scans are opt-in and may send code or context to their
-providers. Windows supports up to five integrations: the Cloudflare and
-Anthropic workflows are disabled. See [tool setup](desktop/README.md#run-a-multi-tool-scan).
+The desktop app bundles OSV Scanner. The other six tools require
+[separate setup](desktop/README.md#run-a-multi-tool-scan). The Cloudflare
+workflow and Static code review are unavailable in the Windows app.
+AI scans require your consent, may send code to providers and may incur charges.
 
 ![Tools showing scanner availability, sign-in requirements and setup guides](docs/images/scan-tools-en.png)
 
 ## Install and run
 
-New desktop downloads for macOS and Windows are temporarily paused while we
-review third-party redistribution requirements. This covers GitHub Releases,
-Homebrew and new Microsoft Store acquisitions. Existing installations can
-still be used. The Apache-2.0 source and command-line workflow remain available.
+We paused new downloads through GitHub Releases, Homebrew and the Microsoft
+Store while we review third-party redistribution requirements.
 
-- [Use an existing desktop installation](docs/GETTING-STARTED.md)
-- [Run the CLI from source](docs/REFERENCE.md)
-- [Develop the desktop app locally](desktop/README.md#build-and-package-checks)
-- [Interim license notices for previous desktop downloads](docs/notices/)
-- [Distribution hold and release checks](docs/RELEASE-COMPLIANCE.md)
+- **Already installed?** Open the app and [try the example](#run-your-first-scan).
+  Earlier versions and screenshots may show different labels.
+- **Using the source?** With Node.js 22 or later, run `node bin/sec-hub.mjs --help`
+  from the repository root. The CLI needs no `npm install`. Install the scanners
+  you plan to use separately. See the [CLI guide](docs/REFERENCE.md#installation-and-package-layout)
+  or [desktop build instructions](desktop/README.md#build-and-package-checks).
+
+[Interim notices for previous downloads](docs/notices/) ·
+[Distribution hold and release checks](docs/RELEASE-COMPLIANCE.md)
 
 ## Run your first scan
 
@@ -53,7 +55,19 @@ still be used. The Apache-2.0 source and command-line workflow remain available.
 3. Open a finding in **Scan results** to see **What to do first**. Return
    to **Home** to reopen a recent report or choose **View all scans**.
 
-To run multiple configured tools together, see [Run a multi-tool scan](desktop/README.md#run-a-multi-tool-scan).
+For more checks, open **Advanced tools and settings** and follow the
+[multi-tool setup guide](desktop/README.md#run-a-multi-tool-scan).
+
+### Optional static code review on macOS
+
+In the current desktop source, **Static code review** uses your separately
+installed Claude Code CLI. Sign in directly in Claude Code. Keep passwords and
+API keys out of Security Scan Hub and its configuration file.
+
+After you consent to AI use, the app checks your local sign-in before starting
+the selected tools. It does not forward API keys or cloud credentials from
+your shell to Claude Code. If the check fails, sign in and retry, or deselect
+**Static code review** to run the other tools.
 
 ## Review results
 
@@ -87,10 +101,9 @@ Missing or unsupported data is marked as partial or unavailable.
   Check the [verified versions](src/adapters/SOURCES.md) and
   [Cloudflare and Anthropic requirements](docs/REFERENCE.md#official-security-skill-workflows)
   before upgrading an integration.
-- The notarized Intel ZIP passed smoke testing on a hosted Intel Mac; it was
-  not tested on a physical user's Mac. The Store's OSV scan and reports were
-  tested on Windows 11 ARM in a virtual machine using x64 emulation; that check
-  did not cover every integration or native Intel/AMD hardware.
+- Past release checks covered a hosted Intel Mac and a Windows 11 ARM virtual
+  machine using x64 emulation. See [release history](docs/HISTORY.md) for
+  version-specific results.
 
 ## More information
 
